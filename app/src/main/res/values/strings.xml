@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">NEGM AI</string>
+    <string name="nav_ai_core">AI Core</string>
+    <string name="nav_knowledge">Links &amp; RAG</string>
+    <string name="nav_image_lab">Image Lab</string>
+    <string name="nav_dev_api">API Center</string>
+    <string name="nav_admin">Admin</string>
+    <string name="cd_negm_logo">NEGM AI Emblem</string>
+    <string name="cd_hero_banner">NEGM AI Neural Network Horizon</string>
+    <string name="cd_send_message">Send Prompt</string>
+    <string name="cd_attach_file">Attach File</string>
+    <string name="cd_attach_image">Attach Image</string>
+    <string name="cd_copy_content">Copy Content</string>
+    <string name="cd_helpful">Mark Helpful</string>
+    <string name="cd_unhelpful">Mark Unhelpful</string>
+    <string name="cd_correct_answer">Suggest Correction</string>
+</resources>

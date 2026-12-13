@@ -1,0 +1,6 @@
+{
+  "name": "NEGM AI",
+  "description": "Advanced AI Platform featuring Arabic & English Chat, RAG Internet Knowledge Engine, Link Intelligence, Image Analysis & Generation, Developer API Center, Admin Dashboard, and Feedback Learning.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

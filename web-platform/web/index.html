@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEGM AI · منصة نجم للذكاء الاصطناعي</title>
+  <style>
+    :root {
+      --bg: #070B14;
+      --surface: #0E1525;
+      --surface-2: #151F35;
+      --cyan: #00E5FF;
+      --emerald: #10B981;
+      --violet: #8B5CF6;
+      --text: #F1F5F9;
+      --muted: #94A3B8;
+      --border: #283858;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top right, rgba(0,229,255,0.08), transparent 45%), var(--bg);
+      color: var(--text);
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      background: rgba(14, 21, 37, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 20px; }
+    .nav-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tab-btn {
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .tab-btn.active { background: rgba(0,229,255,0.14); color: var(--cyan); border-color: var(--cyan); }
+    main { max-width: 1060px; margin: 24px auto; padding: 0 16px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    input, textarea, select {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 8px;
+      font-size: 14px;
+    }
+    button.primary {
+      background: linear-gradient(135deg, var(--cyan), var(--emerald));
+      color: #00242A;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 18px;
+      font-weight: 800;
+      cursor: pointer;
+      margin-top: 12px;
+    }
+    .chat-box { max-height: 420px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+    .msg { padding: 12px 14px; border-radius: 14px; max-width: 85%; line-height: 1.6; }
+    .msg.user { align-self: flex-start; background: rgba(0,229,255,0.14); border: 1px solid rgba(0,229,255,0.35); }
+    .msg.ai { align-self: flex-end; background: var(--surface-2); border: 1px solid var(--border); }
+    pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      overflow-x: auto;
+      direction: ltr;
+      text-align: left;
+      font-family: ui-monospace, monospace;
+      font-size: 13px;
+    }
+    .hidden { display: none; }
+    .pill {
+      display: inline-block;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 99px;
+      background: rgba(16,185,129,0.14);
+      color: var(--emerald);
+      border: 1px solid rgba(16,185,129,0.4);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <!-- NEGM AI Custom Star-Prism Logo -->
+      <svg width="36" height="36" viewBox="0 0 64 64" fill="none" aria-label="NEGM AI Logo">
+        <rect width="64" height="64" rx="14" fill="#0B0F1A" stroke="#283858" stroke-width="2"/>
+        <polygon points="32,6 39,25 58,32 39,39 32,58 25,39 6,32 25,25" fill="#00E5FF"/>
+        <polygon points="32,16 36,28 48,32 36,36 32,48 28,36 16,32 28,28" fill="#10B981"/>
+      </svg>
+      <span>NEGM <span style="color:var(--cyan)">AI</span></span>
+    </div>
+    <div class="nav-tabs">
+      <button class="tab-btn active" onclick="showTab('chat', this)">المحادثة الذكية</button>
+      <button class="tab-btn" onclick="showTab('links', this)">تحليل الروابط وRAG</button>
+      <button class="tab-btn" onclick="showTab('api', this)">صناعة API ودمج HTML</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="tab-chat" class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <div>
+          <h2 style="margin:0;">NEGM AI Core Engine</h2>
+          <small style="color:var(--muted);">نجم AI · تم تطويره وتنفيذه بواسطة NEGM AI</small>
+        </div>
+        <span class="pill" id="activeKeyBadge">API Key Ready</span>
+      </div>
+      <div class="chat-box" id="chatMessages">
+        <div class="msg ai">مرحباً! أنا نجم AI (NEGM AI)، منصة ذكاء اصطناعي متكاملة تم تطويري بواسطة NEGM AI. اسألني أي سؤال بالعربية أو الإنجليزية.</div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <input id="chatInput" placeholder="اكتب رسالتك هنا (مثلاً: من صنعك؟)..." style="margin-top:0;" />
+        <button class="primary" style="margin-top:0; white-space:nowrap;" onclick="sendChat()">إرسال</button>
+      </div>
+    </div>
+
+    <div id="tab-links" class="card hidden">
+      <h2>Link Intelligence & RAG Knowledge</h2>
+      <div class="grid-2">
+        <div>
+          <label>رابط لتحليله (YouTube / TikTok / Website / Docs)</label>
+          <input id="linkUrl" placeholder="https://developer.android.com/jetpack/compose" />
+          <input id="linkQuestion" placeholder="سؤال حول الرابط (اختياري)" />
+          <div style="display:flex; gap:8px;">
+            <button class="primary" onclick="analyzeLink()">تحليل الرابط JSON</button>
+            <button class="tab-btn" style="margin-top:12px;" onclick="ingestLink()">فهرسة في RAG</button>
+          </div>
+        </div>
+        <div>
+          <label>البحث في قاعدة المعرفة المتجهية</label>
+          <input id="ragQuery" placeholder="ابحث في المصادر المفهرسة..." />
+          <button class="primary" onclick="searchRag()">بحث RAG</button>
+        </div>
+      </div>
+      <pre id="linkResult" style="margin-top:14px;">النتائج ستظهر هنا بصيغة JSON...</pre>
+    </div>
+
+    <div id="tab-api" class="card hidden">
+      <h2>خدمة صناعة API Key ودمجها في HTML</h2>
+      <p style="color:var(--muted);">أنشئ مفتاح API حقيقي (`ngm_live_...`) وضعه مباشرة في أي صفحة HTML وسيتعرف عليه الخادم كـ NEGM AI API ويرد بهوية نجم AI.</p>
+      <div class="grid-2">
+        <div>
+          <label>اسم المفتاح (Label)</label>
+          <input id="keyLabel" value="My Website Key" />
+          <label style="display:block; margin-top:10px;">عنوان خادم NEGM API</label>
+          <input id="apiBaseUrl" value="" placeholder="اتركه فارغاً لاستخدام الخادم الحالي أو أدخل http://127.0.0.1:8088" />
+          <button class="primary" onclick="createApiKey()">إنشاء API Key جديد</button>
+        </div>
+        <div>
+          <label>المفتاح النشط حالياً</label>
+          <input id="currentApiKey" placeholder="ngm_live_..." />
+          <p style="color:var(--muted); font-size:13px;">يتم إرسال المفتاح تلقائياً في الترويسة <code>X-API-Key</code>.</p>
+        </div>
+      </div>
+      <h3 style="margin-top:18px;">كود HTML جاهز للنسخ والتشغيل</h3>
+      <pre id="htmlSnippet"></pre>
+    </div>
+  </main>
+
+  <script>
+    const originBase = window.location.origin.startsWith('http') ? window.location.origin : 'http://127.0.0.1:8000';
+    let currentKey = localStorage.getItem('negm_api_key') || '';
+
+    async function ensureDefaultKey() {
+      if (!currentKey) {
+        try {
+          const res = await fetch(`${getBase()}/api/v1/keys`);
+          const data = await res.json();
+          if (data.keys && data.keys.length > 0) {
+            currentKey = data.keys[0].api_key;
+            localStorage.setItem('negm_api_key', currentKey);
+          }
+        } catch (_) {}
+      }
+      document.getElementById('currentApiKey').value = currentKey;
+      renderHtmlSnippet();
+    }
+
+    function getBase() {
+      const custom = document.getElementById('apiBaseUrl').value.trim();
+      return (custom || originBase).replace(/\/$/, '');
+    }
+
+    function getActiveKey() {
+      return document.getElementById('currentApiKey').value.trim() || currentKey;
+    }
+
+    function showTab(id, btn) {
+      ['chat', 'links', 'api'].forEach(t => document.getElementById(`tab-${t}`).classList.add('hidden'));
+      document.getElementById(`tab-${id}`).classList.remove('hidden');
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+    }
+
+    async function sendChat() {
+      const input = document.getElementById('chatInput');
+      const prompt = input.value.trim();
+      if (!prompt) return;
+      input.value = '';
+      appendMsg(prompt, 'user');
+      const res = await fetch(`${getBase()}/api/v1/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-API-Key': getActiveKey() },
+        body: JSON.stringify({ prompt, model: 'negm-core-v4', use_rag: true })
+      });
+      const data = await res.json();
+      appendMsg(data.response || JSON.stringify(data), 'ai');
+    }
+
+    function appendMsg(text, role) {
+      const box = document.getElementById('chatMessages');
+      const div = document.createElement('div');
+      div.className = `msg ${role}`;
+      div.textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function analyzeLink() {
+      const res = await fetch(`${getBase()}/api/v1/analyze-link`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-API-Key': getActiveKey() },
+        body: JSON.stringify({ url: document.getElementById('linkUrl').value, question: document.getElementById('linkQuestion').value })
+      });
+      document.getElementById('linkResult').textContent = JSON.stringify(await res.json(), null, 2);
+    }
+
+    async function ingestLink() {
+      const res = await fetch(`${getBase()}/api/v1/knowledge/ingest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-API-Key': getActiveKey() },
+        body: JSON.stringify({ url: document.getElementById('linkUrl').value })
+      });
+      document.getElementById('linkResult').textContent = JSON.stringify(await res.json(), null, 2);
+    }
+
+    async function searchRag() {
+      const res = await fetch(`${getBase()}/api/v1/knowledge/search`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-API-Key': getActiveKey() },
+        body: JSON.stringify({ query: document.getElementById('ragQuery').value, top_k: 4 })
+      });
+      document.getElementById('linkResult').textContent = JSON.stringify(await res.json(), null, 2);
+    }
+
+    async function createApiKey() {
+      const label = document.getElementById('keyLabel').value.trim() || 'HTML Client Key';
+      const res = await fetch(`${getBase()}/api/v1/keys`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label, rate_limit_per_min: 60 })
+      });
+      const data = await res.json();
+      if (data.api_key) {
+        currentKey = data.api_key;
+        localStorage.setItem('negm_api_key', currentKey);
+        document.getElementById('currentApiKey').value = currentKey;
+        renderHtmlSnippet();
+      }
+    }
+
+    function renderHtmlSnippet() {
+      const key = getActiveKey() || 'ngm_live_your_key';
+      const base = getBase();
+      document.getElementById('htmlSnippet').textContent =
+`<!-- NEGM AI HTML Integration -->
+<input id="negmPrompt" placeholder="اسأل نجم AI..." />
+<button onclick="askNegm()">إرسال</button>
+<pre id="negmReply"></pre>
+<script>
+async function askNegm() {
+  const res = await fetch("${base}/api/v1/chat", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-API-Key": "${key}"
+    },
+    body: JSON.stringify({ prompt: document.getElementById("negmPrompt").value, use_rag: true })
+  });
+  const data = await res.json();
+  document.getElementById("negmReply").textContent = data.response;
+}
+<\/script>`;
+    }
+
+    document.getElementById('currentApiKey').addEventListener('input', renderHtmlSnippet);
+    document.getElementById('apiBaseUrl').addEventListener('input', renderHtmlSnippet);
+    ensureDefaultKey();
+  </script>
+</body>
+</html>
