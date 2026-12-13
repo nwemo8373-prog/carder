@@ -1,7 +1,8 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,12 +17,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,15 +53,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.network.BackendApiClient
+import com.example.data.preferences.ApiEngineMode
 import com.example.ui.AsyncUiState
 import com.example.ui.NegmViewModel
+import com.example.ui.components.ApiKeyUsageChartCard
 import com.example.ui.components.CodeOrJsonBlock
 import com.example.ui.components.NegmErrorBanner
 import com.example.ui.components.NegmGlassCard
@@ -71,7 +82,7 @@ fun DeveloperCenterScreen(
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("API Explorer", "Keys & HTML", "OpenAPI Docs")
+    val tabs = listOf("Explorer", "My API", "Docs")
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val apiKeys by viewModel.apiKeys.collectAsStateWithLifecycle()
@@ -79,6 +90,7 @@ fun DeveloperCenterScreen(
     val isLocalServerRunning by viewModel.isLocalServerRunning.collectAsStateWithLifecycle()
     val localServerUrl by viewModel.localServerUrl.collectAsStateWithLifecycle()
     val localServerError by viewModel.localServerError.collectAsStateWithLifecycle()
+    val ownerAuth by viewModel.ownerAuthState.collectAsStateWithLifecycle()
 
     var selectedEndpointIdx by remember { mutableIntStateOf(0) }
     val activeEndpoint = BackendApiClient.endpoints[selectedEndpointIdx]
@@ -89,6 +101,7 @@ fun DeveloperCenterScreen(
     val activeKeyString = apiKeys.firstOrNull { it.isActive }?.apiKey ?: "ngm_live_demo"
     val activeEmbedUrl = localServerUrl.ifBlank { settings.customBackendUrl.ifBlank { "http://127.0.0.1:8088" } }
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
 
     Column(
         modifier = modifier
@@ -104,7 +117,7 @@ fun DeveloperCenterScreen(
                     shape = SegmentedButtonDefaults.itemShape(index = idx, count = tabs.size),
                     modifier = Modifier.testTag("dev_tab_$idx")
                 ) {
-                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -117,19 +130,23 @@ fun DeveloperCenterScreen(
             ) {
                 item {
                     NegmGlassCard {
-                        Text("NEGM AI Developer Endpoints", style = MaterialTheme.typography.titleLarge)
+                        Text("NEGM · OpenAI · Gemini API Explorer", style = MaterialTheme.typography.titleLarge)
                         Spacer(modifier = Modifier.height(8.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             BackendApiClient.endpoints.forEachIndexed { idx, ep ->
+                                val shortLabel = ep.path
+                                    .removePrefix("/api/v1")
+                                    .removePrefix("/v1beta/models/")
+                                    .removeSuffix(":generateContent")
                                 FilterChip(
                                     selected = selectedEndpointIdx == idx,
                                     onClick = { selectedEndpointIdx = idx },
                                     label = {
                                         Text(
-                                            "${ep.method} ${ep.path.removePrefix("/api/v1")}",
+                                            "${ep.method} $shortLabel",
                                             fontFamily = JetBrainsMonoFamily,
                                             style = MaterialTheme.typography.labelSmall
                                         )
@@ -149,7 +166,9 @@ fun DeveloperCenterScreen(
                             Text(
                                 activeEndpoint.path,
                                 fontFamily = JetBrainsMonoFamily,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
@@ -188,10 +207,10 @@ fun DeveloperCenterScreen(
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                             Spacer(Modifier.size(6.dp))
                             Text(
-                                if (settings.customBackendUrl.isNotBlank()) {
-                                    "Execute Against Remote FastAPI"
+                                if (settings.apiEngineMode == ApiEngineMode.NEGM_FASTAPI.name && settings.customBackendUrl.isNotBlank()) {
+                                    "Execute Against FastAPI Server"
                                 } else {
-                                    "Execute Live Local Engine"
+                                    "Execute Owned API (${settings.customModelAlias})"
                                 }
                             )
                         }
@@ -223,7 +242,7 @@ fun DeveloperCenterScreen(
                                     color = if (res.statusCode in 200..299) NegmEmerald else MaterialTheme.colorScheme.error
                                 )
                                 Text(
-                                    "${res.latencyMs}ms · ${if (res.isRemoteServer) "Remote FastAPI" else "Local Engine"}",
+                                    "${res.latencyMs}ms · ${if (res.isRemoteServer) "Remote Server" else "NEGM Engine"}",
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
@@ -236,33 +255,30 @@ fun DeveloperCenterScreen(
 
                 item {
                     NegmGlassCard {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Rounded.Code, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Text("Embed & SDK Code", style = MaterialTheme.typography.titleMedium)
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("HTML", "Python", "JavaScript").forEach { lang ->
-                                    FilterChip(
-                                        selected = snippetLang == lang,
-                                        onClick = { snippetLang = lang },
-                                        label = { Text(lang) }
-                                    )
-                                }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Rounded.Code, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("Embed & Client SDKs", style = MaterialTheme.typography.titleMedium)
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("HTML", "OpenAI SDK", "Gemini REST", "Python", "JavaScript").forEach { lang ->
+                                FilterChip(
+                                    selected = snippetLang == lang,
+                                    onClick = { snippetLang = lang },
+                                    label = { Text(lang) }
+                                )
                             }
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         val snippet = when (snippetLang) {
                             "HTML" -> BackendApiClient.htmlEmbedSnippet(activeEmbedUrl, activeKeyString)
+                            "OpenAI SDK" -> BackendApiClient.openAiSdkSnippet(activeEmbedUrl, activeKeyString, settings.customModelAlias)
+                            "Gemini REST" -> BackendApiClient.geminiRestSnippet(activeEmbedUrl, activeKeyString, settings.customModelAlias)
                             "Python" -> BackendApiClient.pythonSnippet(activeEmbedUrl, activeKeyString, activeEndpoint)
                             else -> BackendApiClient.javascriptSnippet(activeEmbedUrl, activeKeyString, activeEndpoint)
                         }
                         CodeOrJsonBlock(
-                            title = if (snippetLang == "HTML") "index.html (Auto-recognized NEGM API)" else "$snippetLang · ${activeEndpoint.path}",
+                            title = "$snippetLang · ${settings.customModelAlias}",
                             code = snippet
                         )
                     }
@@ -270,14 +286,223 @@ fun DeveloperCenterScreen(
             }
 
             1 -> {
+                var selectedMode by remember(settings.apiEngineMode) { mutableStateOf(settings.apiEngineMode) }
+                var modelAlias by remember(settings.customModelAlias) { mutableStateOf(settings.customModelAlias) }
+                var ownerName by remember(settings.ownerDisplayName) { mutableStateOf(settings.ownerDisplayName) }
+                var upstreamBase by remember(settings.upstreamBaseUrl) { mutableStateOf(settings.upstreamBaseUrl) }
+                var upstreamModel by remember(settings.upstreamModelId) { mutableStateOf(settings.upstreamModelId) }
+                var upstreamKey by remember(settings.upstreamApiKey) { mutableStateOf(settings.upstreamApiKey) }
+                var customSys by remember(settings.customSystemPrompt) { mutableStateOf(settings.customSystemPrompt) }
+                var showSecretKey by remember { mutableStateOf(false) }
+                var savedNotice by remember { mutableStateOf(false) }
                 var backendUrl by remember(settings.customBackendUrl) { mutableStateOf(settings.customBackendUrl) }
                 var backendToken by remember(settings.customBackendToken) { mutableStateOf(settings.customBackendToken) }
-                val context = androidx.compose.ui.platform.LocalContext.current
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // 1. Google Sign-In & Owner Identity Card
+                    item {
+                        NegmGlassCard(
+                            borderColor = if (ownerAuth.isSignedIn) NegmEmerald.copy(alpha = 0.6f)
+                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Rounded.AccountCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Column {
+                                        Text("Owner Account (Google Sign-In)", style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            if (ownerAuth.isSignedIn) "${ownerAuth.displayName} · ${ownerAuth.email}"
+                                            else "Sign in with Google to claim ownership of your custom NEGM AI APIs",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                NegmStatusPill(
+                                    label = if (ownerAuth.isSignedIn) "OWNER" else "GUEST",
+                                    color = if (ownerAuth.isSignedIn) NegmEmerald else NegmWarning
+                                )
+                            }
+                            if (!ownerAuth.errorMessage.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                NegmErrorBanner(message = ownerAuth.errorMessage.orEmpty())
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            if (ownerAuth.isSignedIn) {
+                                OutlinedButton(
+                                    onClick = { viewModel.signOutOwner(context) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("google_signout_button")
+                                ) {
+                                    Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.size(6.dp))
+                                    Text("Sign Out (${ownerAuth.displayName})")
+                                }
+                            } else {
+                                Button(
+                                    onClick = { viewModel.signInWithGoogle(context) },
+                                    enabled = !ownerAuth.isLoading,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("google_signin_button")
+                                ) {
+                                    if (ownerAuth.isLoading) {
+                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        Spacer(Modifier.size(8.dp))
+                                    } else {
+                                        Icon(Icons.Rounded.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.size(6.dp))
+                                    }
+                                    Text("Sign in with Google")
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. Custom Owned API Model Builder (OpenAI / Gemini compatible)
+                    item {
+                        NegmGlassCard(borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Text("Custom Owned Model & API Builder", style = MaterialTheme.typography.titleLarge)
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                "Build your own OpenAI-style or Gemini-style API model under your ownership (NEGM AI).",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ApiEngineMode.entries.forEach { mode ->
+                                    FilterChip(
+                                        selected = selectedMode == mode.name,
+                                        onClick = {
+                                            selectedMode = mode.name
+                                            savedNotice = false
+                                            if (mode == ApiEngineMode.GEMINI_DIRECT) {
+                                                upstreamBase = "https://generativelanguage.googleapis.com/v1beta"
+                                                if (upstreamModel.isBlank() || upstreamModel == "gpt-4o-mini") {
+                                                    upstreamModel = "gemini-2.5-flash"
+                                                }
+                                            } else if (mode == ApiEngineMode.OPENAI_COMPAT) {
+                                                upstreamBase = "https://api.openai.com/v1"
+                                                if (upstreamModel.isBlank() || upstreamModel.startsWith("gemini-")) {
+                                                    upstreamModel = "gpt-4o-mini"
+                                                }
+                                            }
+                                        },
+                                        label = { Text(mode.label, style = MaterialTheme.typography.labelSmall) }
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = modelAlias,
+                                onValueChange = { modelAlias = it; savedNotice = false },
+                                label = { Text("Your Custom Model Alias (e.g. negm-owner-v1)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("custom_model_alias_input")
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            OutlinedTextField(
+                                value = ownerName,
+                                onValueChange = { ownerName = it; savedNotice = false },
+                                label = { Text("Owner / Brand Identity") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (selectedMode == ApiEngineMode.OPENAI_COMPAT.name || selectedMode == ApiEngineMode.GEMINI_DIRECT.name) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                if (selectedMode == ApiEngineMode.OPENAI_COMPAT.name) {
+                                    OutlinedTextField(
+                                        value = upstreamBase,
+                                        onValueChange = { upstreamBase = it; savedNotice = false },
+                                        label = { Text("Upstream Base URL (e.g. https://api.openai.com/v1)") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                }
+                                OutlinedTextField(
+                                    value = upstreamModel,
+                                    onValueChange = { upstreamModel = it; savedNotice = false },
+                                    label = {
+                                        Text(
+                                            if (selectedMode == ApiEngineMode.GEMINI_DIRECT.name) "Gemini Model ID (e.g. gemini-2.5-flash)"
+                                            else "Upstream Model ID (e.g. gpt-4o-mini)"
+                                        )
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(
+                                    value = upstreamKey,
+                                    onValueChange = { upstreamKey = it; savedNotice = false },
+                                    label = { Text("Provider API Key (stored locally in DataStore)") },
+                                    singleLine = true,
+                                    visualTransformation = if (showSecretKey) VisualTransformation.None else PasswordVisualTransformation(),
+                                    trailingIcon = {
+                                        IconButton(onClick = { showSecretKey = !showSecretKey }) {
+                                            Icon(
+                                                if (showSecretKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                                contentDescription = "Toggle key visibility"
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().testTag("upstream_api_key_input")
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            OutlinedTextField(
+                                value = customSys,
+                                onValueChange = { customSys = it; savedNotice = false },
+                                label = { Text("Custom System Identity Instructions") },
+                                minLines = 2,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Button(
+                                onClick = {
+                                    viewModel.saveCustomApiModelConfig(
+                                        engineMode = selectedMode,
+                                        modelAlias = modelAlias,
+                                        upstreamBaseUrl = upstreamBase,
+                                        upstreamModelId = upstreamModel,
+                                        upstreamApiKey = upstreamKey,
+                                        customSystemPrompt = customSys,
+                                        ownerDisplayName = ownerName
+                                    )
+                                    savedNotice = true
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("save_custom_api_button")
+                            ) {
+                                Text("Save & Activate Owned API Model")
+                            }
+                            if (savedNotice) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                NegmStatusPill(label = "Saved! Serving $modelAlias as NEGM AI Owner", color = NegmEmerald)
+                            }
+                        }
+                    }
+
+                    // 3. Native Compose API Key Analytics Chart (Requests vs Rate Limits)
+                    item {
+                        ApiKeyUsageChartCard(apiKeys = apiKeys)
+                    }
+
+                    // 4. Live Embedded HTTP Server & HTML API Gateway
                     item {
                         NegmGlassCard(
                             borderColor = if (isLocalServerRunning) NegmEmerald.copy(alpha = 0.6f)
@@ -288,7 +513,7 @@ fun DeveloperCenterScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Live NEGM API & Web Server", style = MaterialTheme.typography.titleLarge)
+                                Text("Live API Gateway Server", style = MaterialTheme.typography.titleLarge)
                                 NegmStatusPill(
                                     label = if (isLocalServerRunning) "RUNNING" else "OFFLINE",
                                     color = if (isLocalServerRunning) NegmEmerald else NegmWarning
@@ -296,7 +521,7 @@ fun DeveloperCenterScreen(
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                "Start the embedded NEGM HTTP/CORS API server on this device so any HTML page or browser app using your ngm_live_* key connects directly to NEGM AI.",
+                                "Serves /v1/chat/completions (OpenAI), /v1beta/models/...:generateContent (Gemini), /api/v1/chat, and an HTML web portal.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -316,15 +541,12 @@ fun DeveloperCenterScreen(
                                         .weight(1f)
                                         .testTag("toggle_local_api_server_button")
                                 ) {
-                                    Text(if (isLocalServerRunning) "Stop API Server" else "Start Live API Server")
+                                    Text(if (isLocalServerRunning) "Stop Server" else "Start Live Server")
                                 }
                                 if (isLocalServerRunning && localServerUrl.isNotBlank()) {
                                     OutlinedButton(
                                         onClick = {
-                                            val intent = android.content.Intent(
-                                                android.content.Intent.ACTION_VIEW,
-                                                android.net.Uri.parse(localServerUrl)
-                                            )
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(localServerUrl))
                                             runCatching { context.startActivity(intent) }
                                         }
                                     ) {
@@ -335,25 +557,10 @@ fun DeveloperCenterScreen(
                         }
                     }
 
-                    item {
-                        NegmGlassCard {
-                            Text("HTML API Integration (Drop-in)", style = MaterialTheme.typography.titleMedium)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            CodeOrJsonBlock(
-                                title = "negm-ai-widget.html",
-                                code = BackendApiClient.htmlEmbedSnippet(activeEmbedUrl, activeKeyString)
-                            )
-                        }
-                    }
-
+                    // 5. External FastAPI Server (Optional)
                     item {
                         NegmGlassCard {
                             Text("External FastAPI Server (Optional)", style = MaterialTheme.typography.titleLarge)
-                            Text(
-                                "Connect to your deployed Python FastAPI + PostgreSQL/pgvector server, or leave blank to use the built-in NEGM engine.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                             Spacer(modifier = Modifier.height(8.dp))
                             OutlinedTextField(
                                 value = backendUrl,
@@ -380,6 +587,7 @@ fun DeveloperCenterScreen(
                         }
                     }
 
+                    // 6. Developer API Keys CRUD
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -475,7 +683,7 @@ fun DeveloperCenterScreen(
                         NegmGlassCard {
                             Text("OpenAPI 3.1 Specification", style = MaterialTheme.typography.titleLarge)
                             Text(
-                                "Complete REST contract for NEGM AI services with Authentication, Rate Limiting & JSON responses.",
+                                "Complete REST contract for NEGM AI, OpenAI (/v1/chat/completions), and Gemini (/v1beta/models/...:generateContent).",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

@@ -80,5 +80,16 @@ class ExampleRobolectricTest {
         assertTrue(htmlEmbed.contains("X-API-Key"))
         assertTrue(htmlEmbed.contains("ngm_live_test123"))
         assertTrue(htmlEmbed.contains("/api/v1/chat"))
+
+        val openAiSnippet = BackendApiClient.openAiSdkSnippet("http://127.0.0.1:8088", "ngm_live_test123", "negm-owner-v1")
+        assertTrue(openAiSnippet.contains("OpenAI("))
+        assertTrue(openAiSnippet.contains("negm-owner-v1"))
+
+        val geminiSnippet = BackendApiClient.geminiRestSnippet("http://127.0.0.1:8088", "ngm_live_test123", "negm-owner-v1")
+        assertTrue(geminiSnippet.contains(":generateContent?key=ngm_live_test123"))
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val authState = com.example.data.auth.NegmGoogleAuthHelper.currentOwnerState(context)
+        assertNotNull(authState)
     }
 }

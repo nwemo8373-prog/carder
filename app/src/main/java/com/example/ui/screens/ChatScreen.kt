@@ -95,6 +95,7 @@ import com.example.ui.theme.NegmEmerald
 @Composable
 fun ChatScreen(
     viewModel: NegmViewModel,
+    onOpenApiCenter: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -136,6 +137,15 @@ fun ChatScreen(
         }
     }
 
+    val displayModelLabel = if (
+        (settings.apiEngineMode == "OPENAI_COMPAT" || settings.apiEngineMode == "GEMINI_DIRECT") &&
+        settings.upstreamApiKey.isNotBlank()
+    ) {
+        settings.customModelAlias
+    } else {
+        settings.selectedModelId
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -160,7 +170,7 @@ fun ChatScreen(
                         onClick = { showModelMenu = true },
                         label = {
                             Text(
-                                text = settings.selectedModelId,
+                                text = displayModelLabel,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelLarge
@@ -235,13 +245,19 @@ fun ChatScreen(
         RuntimeModeBanner(
             isFirebaseConfigured = fbStatus.isFirebaseConfigured,
             customBackendUrl = settings.customBackendUrl,
+            apiEngineMode = settings.apiEngineMode,
+            upstreamApiKeyPresent = settings.upstreamApiKey.isNotBlank(),
+            customModelAlias = settings.customModelAlias,
+            onConfigureClick = onOpenApiCenter,
             modifier = Modifier.padding(bottom = 8.dp)
         )
 
         if (!chatError.isNullOrBlank()) {
             NegmErrorBanner(
                 message = chatError.orEmpty(),
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier
+                    .padding(bottom = 8.dp)
+                    .clickable { onOpenApiCenter() }
             )
         }
 

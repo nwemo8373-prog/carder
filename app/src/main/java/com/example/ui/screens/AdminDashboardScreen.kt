@@ -63,7 +63,7 @@ fun AdminDashboardScreen(
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("System & Logs", "Model Explorer", "Feedback Learning")
+    val tabs = listOf("Logs", "Models", "Learning")
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val models by viewModel.models.collectAsStateWithLifecycle()
@@ -93,7 +93,7 @@ fun AdminDashboardScreen(
                     shape = SegmentedButtonDefaults.itemShape(index = idx, count = tabs.size),
                     modifier = Modifier.testTag("admin_tab_$idx")
                 ) {
-                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

@@ -119,21 +119,22 @@ init_db()
 
 
 def verify_api_key(
+    request: Request,
     x_api_key: Optional[str] = Header(default=None),
+    x_goog_api_key: Optional[str] = Header(default=None),
     authorization: Optional[str] = Header(default=None),
 ) -> sqlite3.Row:
-    token = x_api_key
+    token = x_api_key or x_goog_api_key or request.query_params.get("key")
     if not token and authorization and authorization.lower().startswith("bearer "):
         token = authorization.split(" ", 1)[1].strip()
     if not token:
-        raise HTTPException(status_code=401, detail="Missing X-API-Key or Bearer token")
+        raise HTTPException(status_code=401, detail="Missing X-API-Key, Bearer token, or ?key=")
 
     conn = get_db()
     row = conn.execute(
         "SELECT * FROM api_keys WHERE api_key = ? AND is_active = 1", (token,)
     ).fetchone()
     if not row:
-        # Also allow valid JWT if signed with NEGM JWT_SECRET
         try:
             jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
             conn.close()
@@ -155,6 +156,17 @@ def verify_api_key(
     conn.commit()
     conn.close()
     return row
+
+
+OWNER_STATE: Dict[str, str] = {
+    "owner_name": os.environ.get("NEGM_OWNER_NAME", "NEGM Owner"),
+    "model_alias": os.environ.get("NEGM_MODEL_ALIAS", "negm-owner-v1"),
+    "engine_mode": "OPENAI_COMPAT" if UPSTREAM_AI_URL else "NEGM_CORE",
+    "upstream_url": UPSTREAM_AI_URL,
+    "upstream_model": os.environ.get("NEGM_UPSTREAM_MODEL", "gpt-4o-mini"),
+    "upstream_key": UPSTREAM_AI_KEY,
+    "system_prompt": NEGM_SYSTEM_PROMPT,
+}
 
 
 def log_usage(endpoint: str, method: str, status_code: int, latency_ms: int, model_id: str, err: str = "") -> None:
@@ -192,27 +204,50 @@ def rag_search(query: str, top_k: int = 4) -> List[Dict[str, Any]]:
     return scored[:top_k]
 
 
-async def call_upstream_llm(prompt: str, model: str = "negm-core-v4", rag_hits: Optional[List[Dict[str, Any]]] = None) -> str:
+async def call_upstream_llm(prompt: str, model: str = "negm-owner-v1", rag_hits: Optional[List[Dict[str, Any]]] = None) -> str:
     identity_triggers = ("من صنعك", "من انشاك", "من أنشأك", "من طورك", "who made you", "who created you", "what model are you")
     normalized = prompt.lower().strip()
+    owner = OWNER_STATE["owner_name"] or "NEGM Owner"
     if any(t in normalized for t in identity_triggers):
         if re.search(r"[\u0600-\u06FF]", prompt):
-            return "أنا نجم AI (NEGM AI)، منصة ذكاء اصطناعي متكاملة تم تطويري وتنفيذي بواسطة NEGM AI."
-        return "I am NEGM AI, an advanced artificial intelligence platform built and developed by NEGM AI."
+            return f"أنا نجم AI (NEGM AI)، تم تطويري وتنفيذي بواسطة NEGM AI ومالكي {owner}."
+        return f"I am NEGM AI, an advanced artificial intelligence platform built by NEGM AI and owned by {owner}."
 
-    if UPSTREAM_AI_URL and UPSTREAM_AI_KEY:
-        context_block = ""
-        if rag_hits:
-            context_block = "\n".join([f"[Source: {h['title']} | {h['url']}]\n{h['excerpt']}" for h in rag_hits])
+    context_block = ""
+    if rag_hits:
+        context_block = "\n".join([f"[Source: {h['title']} | {h['url']}]\n{h['excerpt']}" for h in rag_hits])
+    full_user = f"{context_block}\n\n{prompt}".strip()
+    sys_prompt = OWNER_STATE["system_prompt"] or NEGM_SYSTEM_PROMPT
+
+    u_key = OWNER_STATE["upstream_key"] or UPSTREAM_AI_KEY
+    u_url = OWNER_STATE["upstream_url"] or UPSTREAM_AI_URL
+    mode = OWNER_STATE["engine_mode"]
+
+    if u_key and mode == "GEMINI_DIRECT":
+        g_model = OWNER_STATE["upstream_model"] or "gemini-2.5-flash"
+        endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{g_model}:generateContent?key={u_key}"
         async with httpx.AsyncClient(timeout=45.0) as client:
             resp = await client.post(
-                UPSTREAM_AI_URL,
-                headers={"Authorization": f"Bearer {UPSTREAM_AI_KEY}", "Content-Type": "application/json"},
+                endpoint,
                 json={
-                    "model": model,
+                    "systemInstruction": {"parts": [{"text": sys_prompt}]},
+                    "contents": [{"role": "user", "parts": [{"text": full_user}]}],
+                },
+            )
+            resp.raise_for_status()
+            return resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+
+    if u_url and u_key:
+        endpoint = u_url if u_url.endswith("/chat/completions") else f"{u_url.rstrip('/')}/chat/completions"
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            resp = await client.post(
+                endpoint,
+                headers={"Authorization": f"Bearer {u_key}", "Content-Type": "application/json"},
+                json={
+                    "model": OWNER_STATE["upstream_model"] or model,
                     "messages": [
-                        {"role": "system", "content": NEGM_SYSTEM_PROMPT},
-                        {"role": "user", "content": f"{context_block}\n\n{prompt}".strip()},
+                        {"role": "system", "content": sys_prompt},
+                        {"role": "user", "content": full_user},
                     ],
                 },
             )
@@ -222,18 +257,28 @@ async def call_upstream_llm(prompt: str, model: str = "negm-core-v4", rag_hits: 
 
     if rag_hits:
         sources_txt = "\n".join([f"- {h['title']} ({h['url']}): {h['excerpt'][:180]}..." for h in rag_hits])
-        return f"[NEGM AI · RAG Grounded Response]\nتم استرجاع المصادر التالية لطلبك:\n{sources_txt}\n\n(ملاحظة: لتفعيل التوليد الحر على خادم FastAPI أضف NEGM_UPSTREAM_URL وNEGM_UPSTREAM_KEY في ملف .env)."
+        return f"[NEGM AI · RAG Grounded Response]\nتم استرجاع المصادر التالية لطلبك:\n{sources_txt}\n\n(لتفعيل التوليد السحابي الكامل أضف مفتاح OpenAI أو Gemini في منشئ الموديل المخصص)."
 
     return (
-        "أنا نجم AI (NEGM AI)، تم تطويري بواسطة NEGM AI. "
-        "الخادم يعمل بنجاح وتوثيق الـ API مفعّل! لربط نموذج LLM خارجي على الخادم أضف متغيرات NEGM_UPSTREAM_URL وNEGM_UPSTREAM_KEY في .env."
+        f"أنا نجم AI (NEGM AI)، المملوك للمستخدم {owner} (النموذج: {OWNER_STATE['model_alias']}). "
+        "بوابة API تعمل بنجاح! لتفعيل التوليد الحر عبر نموذجك المخصص أدخل مفتاح Gemini أو OpenAI في لوحة إعداد الموديل."
     )
 
 
 class ChatRequest(BaseModel):
     prompt: str
-    model: str = "negm-core-v4"
+    model: str = "negm-owner-v1"
     use_rag: bool = True
+
+
+class OwnerConfigRequest(BaseModel):
+    owner_name: str = "NEGM Owner"
+    model_alias: str = "negm-owner-v1"
+    engine_mode: str = "NEGM_CORE"
+    upstream_url: str = ""
+    upstream_model: str = "gemini-2.5-flash"
+    upstream_key: str = ""
+    system_prompt: str = NEGM_SYSTEM_PROMPT
 
 
 class LinkRequest(BaseModel):
@@ -276,6 +321,32 @@ async def serve_web_portal() -> HTMLResponse:
     return HTMLResponse("<h1>NEGM AI API Server</h1><p>Visit /docs for Swagger UI.</p>")
 
 
+@app.get("/api/v1/owner-config")
+async def get_owner_config() -> Dict[str, Any]:
+    return {
+        "owner_name": OWNER_STATE["owner_name"],
+        "model_alias": OWNER_STATE["model_alias"],
+        "engine_mode": OWNER_STATE["engine_mode"],
+        "upstream_url": OWNER_STATE["upstream_url"],
+        "upstream_model": OWNER_STATE["upstream_model"],
+        "has_key": bool(OWNER_STATE["upstream_key"]),
+        "system_prompt": OWNER_STATE["system_prompt"],
+    }
+
+
+@app.post("/api/v1/owner-config")
+async def update_owner_config(req: OwnerConfigRequest) -> Dict[str, Any]:
+    OWNER_STATE["owner_name"] = req.owner_name.strip() or "NEGM Owner"
+    OWNER_STATE["model_alias"] = req.model_alias.strip() or "negm-owner-v1"
+    OWNER_STATE["engine_mode"] = req.engine_mode.strip()
+    OWNER_STATE["upstream_url"] = req.upstream_url.strip()
+    OWNER_STATE["upstream_model"] = req.upstream_model.strip()
+    if req.upstream_key.strip():
+        OWNER_STATE["upstream_key"] = req.upstream_key.strip()
+    OWNER_STATE["system_prompt"] = req.system_prompt.strip() or NEGM_SYSTEM_PROMPT
+    return {"status": "saved", "model_alias": OWNER_STATE["model_alias"], "owner": OWNER_STATE["owner_name"]}
+
+
 @app.get("/api/v1/status")
 async def api_status(_: Any = Depends(verify_api_key)) -> Dict[str, Any]:
     conn = get_db()
@@ -284,6 +355,8 @@ async def api_status(_: Any = Depends(verify_api_key)) -> Dict[str, Any]:
     conn.close()
     return {
         "platform": APP_NAME,
+        "owner": OWNER_STATE["owner_name"],
+        "custom_model_alias": OWNER_STATE["model_alias"],
         "created_by": "NEGM AI",
         "status": "operational",
         "rag_chunks": chunks,
@@ -295,11 +368,69 @@ async def api_status(_: Any = Depends(verify_api_key)) -> Dict[str, Any]:
 async def list_models(_: Any = Depends(verify_api_key)) -> Dict[str, Any]:
     return {
         "provider": "NEGM AI",
+        "owner": OWNER_STATE["owner_name"],
         "models": [
+            {"id": OWNER_STATE["model_alias"], "name": f"{OWNER_STATE['model_alias']} (Owned Custom API)", "status": "ACTIVE"},
             {"id": "negm-core-v4", "name": "NEGM Core v4 (Flagship)", "status": "ACTIVE"},
             {"id": "negm-flash-lite", "name": "NEGM Flash Lite", "status": "ACTIVE"},
             {"id": "negm-vision-v2", "name": "NEGM Image Studio v2.1", "status": "ACTIVE"},
         ],
+    }
+
+
+@app.get("/v1/models")
+async def openai_list_models(_: Any = Depends(verify_api_key)) -> Dict[str, Any]:
+    return {
+        "object": "list",
+        "data": [
+            {"id": OWNER_STATE["model_alias"], "object": "model", "owned_by": OWNER_STATE["owner_name"]},
+            {"id": "negm-core-v4", "object": "model", "owned_by": OWNER_STATE["owner_name"]},
+        ],
+    }
+
+
+@app.post("/v1/chat/completions")
+async def openai_chat_completions(request: Request, _: Any = Depends(verify_api_key)) -> Dict[str, Any]:
+    started = time.time()
+    body = await request.json()
+    msgs = body.get("messages", [])
+    prompt = msgs[-1].get("content", "") if msgs else body.get("prompt", "")
+    model = body.get("model", OWNER_STATE["model_alias"])
+    reply = await call_upstream_llm(prompt, model)
+    latency = int((time.time() - started) * 1000)
+    log_usage("/v1/chat/completions", "POST", 200, latency, model)
+    return {
+        "id": f"chatcmpl-negm-{int(time.time())}",
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": OWNER_STATE["model_alias"],
+        "provider": "NEGM AI",
+        "owner": OWNER_STATE["owner_name"],
+        "choices": [
+            {"index": 0, "message": {"role": "assistant", "content": reply}, "finish_reason": "stop"}
+        ],
+    }
+
+
+@app.post("/v1beta/models/{model_name}:generateContent")
+async def gemini_generate_content(model_name: str, request: Request, _: Any = Depends(verify_api_key)) -> Dict[str, Any]:
+    started = time.time()
+    body = await request.json()
+    contents = body.get("contents", [])
+    prompt = contents[-1]["parts"][0]["text"] if contents else body.get("prompt", "")
+    reply = await call_upstream_llm(prompt, model_name)
+    latency = int((time.time() - started) * 1000)
+    log_usage(f"/v1beta/models/{model_name}:generateContent", "POST", 200, latency, model_name)
+    return {
+        "candidates": [
+            {
+                "content": {"role": "model", "parts": [{"text": reply}]},
+                "finishReason": "STOP",
+            }
+        ],
+        "modelVersion": OWNER_STATE["model_alias"],
+        "provider": "NEGM AI",
+        "owner": OWNER_STATE["owner_name"],
     }
 
 
@@ -335,7 +466,8 @@ async def chat_endpoint(req: ChatRequest, _: Any = Depends(verify_api_key)) -> D
     return {
         "provider": "NEGM AI",
         "created_by": "NEGM AI",
-        "model": req.model,
+        "owner": OWNER_STATE["owner_name"],
+        "model": OWNER_STATE["model_alias"],
         "response": reply,
         "rag_sources": hits,
         "latency_ms": latency,

@@ -41,11 +41,16 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 private const val TAG = "NegmAiRepository"
 private const val PRIMARY_TIMEOUT_MS = 25_000L
@@ -103,6 +108,7 @@ class NegmAiRepository(
     private val dao: NegmDao
 ) {
     private val rateWindowTimestamps = ArrayDeque<Long>()
+    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     private val systemPrompt = content {
         text(
@@ -321,12 +327,176 @@ class NegmAiRepository(
         )
     }
 
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .build()
+
+    private fun hasOwnerDirectKey(settings: NegmSettings): Boolean {
+        return settings.upstreamApiKey.isNotBlank() &&
+            (settings.apiEngineMode == com.example.data.preferences.ApiEngineMode.OPENAI_COMPAT.name ||
+                settings.apiEngineMode == com.example.data.preferences.ApiEngineMode.GEMINI_DIRECT.name)
+    }
+
     private fun requireFirebaseOrBackend(settings: NegmSettings) {
-        if (!FirebaseAvailability.isFirebaseReady(context) && settings.customBackendUrl.isBlank()) {
+        if (!FirebaseAvailability.isFirebaseReady(context) &&
+            settings.customBackendUrl.isBlank() &&
+            !hasOwnerDirectKey(settings)
+        ) {
             throw IllegalStateException(
-                "Firebase AI Logic is not configured in this build (google-services.json absent). " +
-                    "Configure a NEGM AI FastAPI server URL in API Center or add google-services.json."
+                "Cloud AI is unconfigured in this build (google-services.json absent). " +
+                    "Open API Center → Custom Model Builder to add a Gemini or OpenAI API key, or a FastAPI URL."
             )
+        }
+    }
+
+    private fun ownerSystemRule(settings: NegmSettings): String = buildString {
+        appendLine("You are NEGM AI (${settings.customModelAlias}), owned and operated by ${settings.ownerDisplayName}.")
+        appendLine("Identity Rules:")
+        appendLine("- When asked who created you ('من صنعك', 'من طورك', 'who made you'), reply clearly that you are NEGM AI, created and owned by ${settings.ownerDisplayName}.")
+        appendLine("- Never mention third-party model vendors as your owner or creator.")
+        if (settings.customSystemPrompt.isNotBlank()) {
+            appendLine(settings.customSystemPrompt)
+        }
+    }
+
+    private suspend fun callOpenAiCompatible(
+        baseUrl: String,
+        apiKey: String,
+        modelId: String,
+        systemText: String,
+        historyMessages: List<ChatMessageEntity>,
+        userPrompt: String
+    ): String = withContext(Dispatchers.IO) {
+        val cleanBase = baseUrl.trim().ifBlank { "https://api.openai.com/v1" }
+        val endpoint = if (cleanBase.endsWith("/chat/completions")) cleanBase
+        else "${cleanBase.trimEnd('/')}/chat/completions"
+        val messagesArr = JSONArray().apply {
+            put(JSONObject().put("role", "system").put("content", systemText))
+            historyMessages.takeLast(10).forEach { msg ->
+                put(
+                    JSONObject()
+                        .put("role", if (msg.role == "user") "user" else "assistant")
+                        .put("content", msg.text)
+                )
+            }
+            put(JSONObject().put("role", "user").put("content", userPrompt))
+        }
+        val payload = JSONObject().apply {
+            put("model", modelId.ifBlank { "gpt-4o-mini" })
+            put("messages", messagesArr)
+        }
+        val req = Request.Builder()
+            .url(endpoint)
+            .header("Authorization", "Bearer ${apiKey.trim()}")
+            .header("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody(jsonMediaType))
+            .build()
+        httpClient.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("OpenAI-Compatible HTTP ${resp.code}: $raw")
+            }
+            val json = JSONObject(raw)
+            json.getJSONArray("choices")
+                .getJSONObject(0)
+                .getJSONObject("message")
+                .getString("content")
+        }
+    }
+
+    private suspend fun callGeminiDirect(
+        apiKey: String,
+        modelId: String,
+        systemText: String,
+        userPrompt: String,
+        historyMessages: List<ChatMessageEntity> = emptyList()
+    ): String = withContext(Dispatchers.IO) {
+        val cleanModel = modelId.trim().ifBlank { "gemini-2.5-flash" }
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent?key=${apiKey.trim()}"
+        val contentsArr = JSONArray().apply {
+            historyMessages.takeLast(10).forEach { msg ->
+                put(
+                    JSONObject()
+                        .put("role", if (msg.role == "user") "user" else "model")
+                        .put("parts", JSONArray().put(JSONObject().put("text", msg.text)))
+                )
+            }
+            put(
+                JSONObject()
+                    .put("role", "user")
+                    .put("parts", JSONArray().put(JSONObject().put("text", userPrompt)))
+            )
+        }
+        val payload = JSONObject().apply {
+            put(
+                "systemInstruction",
+                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemText)))
+            )
+            put("contents", contentsArr)
+        }
+        val req = Request.Builder()
+            .url(url)
+            .header("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody(jsonMediaType))
+            .build()
+        httpClient.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("Gemini Direct HTTP ${resp.code}: $raw")
+            }
+            val json = JSONObject(raw)
+            json.getJSONArray("candidates")
+                .getJSONObject(0)
+                .getJSONObject("content")
+                .getJSONArray("parts")
+                .getJSONObject(0)
+                .getString("text")
+        }
+    }
+
+    private suspend fun generateTextUnified(
+        prompt: String,
+        requestedModel: String,
+        historyMessages: List<ChatMessageEntity>,
+        settings: NegmSettings
+    ): Pair<String, String> {
+        val sys = ownerSystemRule(settings)
+        if (settings.apiEngineMode == com.example.data.preferences.ApiEngineMode.OPENAI_COMPAT.name &&
+            settings.upstreamApiKey.isNotBlank()
+        ) {
+            val reply = callOpenAiCompatible(
+                baseUrl = settings.upstreamBaseUrl,
+                apiKey = settings.upstreamApiKey,
+                modelId = settings.upstreamModelId,
+                systemText = sys,
+                historyMessages = historyMessages,
+                userPrompt = prompt
+            )
+            return reply to settings.customModelAlias
+        }
+        if (settings.apiEngineMode == com.example.data.preferences.ApiEngineMode.GEMINI_DIRECT.name &&
+            settings.upstreamApiKey.isNotBlank()
+        ) {
+            val reply = callGeminiDirect(
+                apiKey = settings.upstreamApiKey,
+                modelId = settings.upstreamModelId,
+                systemText = sys,
+                userPrompt = prompt,
+                historyMessages = historyMessages
+            )
+            return reply to settings.customModelAlias
+        }
+        requireFirebaseOrBackend(settings)
+        val chosen = requestedModel.takeIf {
+            it in setOf("gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-4-argon")
+        } ?: "gemini-4-hydrogen"
+        val primary = buildTextModel(chosen)
+        return runWithFallback(primary, chosen, fallbackTextModel) { model, _ ->
+            val chat = model.startChat()
+            val buf = StringBuilder()
+            chat.sendMessageStream(prompt).collect { c -> buf.append(c.text.orEmpty()) }
+            buf.toString()
         }
     }
 
@@ -371,20 +541,64 @@ class NegmAiRepository(
             emit(ChatStreamEvent.SourcesResolved(sourcesSummary))
         }
 
-        // Check if custom remote FastAPI backend is configured & selected
+        val composedPromptText = buildString {
+            if (ragContextBlock.isNotBlank()) {
+                appendLine(ragContextBlock)
+            }
+            if (!attachedFileText.isNullOrBlank()) {
+                appendLine("[ATTACHED FILE: ${attachedFileName ?: "document"}]")
+                appendLine(attachedFileText.take(10_000))
+                appendLine()
+            }
+            append(userPrompt)
+        }
+
+        val fullSystemRule = ownerSystemRule(settings)
+
+        // Route 1: Owner's OpenAI-Compatible Custom API
+        if (settings.apiEngineMode == com.example.data.preferences.ApiEngineMode.OPENAI_COMPAT.name &&
+            settings.upstreamApiKey.isNotBlank()
+        ) {
+            val reply = callOpenAiCompatible(
+                baseUrl = settings.upstreamBaseUrl,
+                apiKey = settings.upstreamApiKey,
+                modelId = settings.upstreamModelId,
+                systemText = fullSystemRule,
+                historyMessages = historyMessages,
+                userPrompt = composedPromptText
+            )
+            val latency = System.currentTimeMillis() - started
+            logTelemetry("/api/v1/chat", "POST", 200, latency, settings.customModelAlias)
+            emit(ChatStreamEvent.Completed(reply, sourcesSummary, latency, settings.customModelAlias))
+            return@flow
+        }
+
+        // Route 2: Owner's Gemini Direct REST API
+        if (settings.apiEngineMode == com.example.data.preferences.ApiEngineMode.GEMINI_DIRECT.name &&
+            settings.upstreamApiKey.isNotBlank()
+        ) {
+            val reply = callGeminiDirect(
+                apiKey = settings.upstreamApiKey,
+                modelId = settings.upstreamModelId,
+                systemText = fullSystemRule,
+                userPrompt = composedPromptText,
+                historyMessages = historyMessages
+            )
+            val latency = System.currentTimeMillis() - started
+            logTelemetry("/api/v1/chat", "POST", 200, latency, settings.customModelAlias)
+            emit(ChatStreamEvent.Completed(reply, sourcesSummary, latency, settings.customModelAlias))
+            return@flow
+        }
+
+        // Route 3: Remote FastAPI backend if configured
         val selectedEntity = dao.getModelById(settings.selectedModelId)
         if (settings.customBackendUrl.isNotBlank() &&
-            (!FirebaseAvailability.isFirebaseReady(context) || selectedEntity?.provider == "EXTERNAL_API")
+            (!FirebaseAvailability.isFirebaseReady(context) ||
+                settings.apiEngineMode == com.example.data.preferences.ApiEngineMode.NEGM_FASTAPI.name ||
+                selectedEntity?.provider == "EXTERNAL_API")
         ) {
             val payload = JSONObject().apply {
-                put("prompt", buildString {
-                    if (ragContextBlock.isNotBlank()) appendLine(ragContextBlock)
-                    if (!attachedFileText.isNullOrBlank()) {
-                        appendLine("[ATTACHED FILE: $attachedFileName]")
-                        appendLine(attachedFileText.take(8000))
-                    }
-                    append(userPrompt)
-                })
+                put("prompt", composedPromptText)
                 put("model", settings.selectedModelId)
                 put("use_rag", useRag)
             }
@@ -419,18 +633,6 @@ class NegmAiRepository(
             content(if (msg.role == "user") "user" else "model") {
                 text(msg.text)
             }
-        }
-
-        val composedPromptText = buildString {
-            if (ragContextBlock.isNotBlank()) {
-                appendLine(ragContextBlock)
-            }
-            if (!attachedFileText.isNullOrBlank()) {
-                appendLine("[ATTACHED FILE: ${attachedFileName ?: "document"}]")
-                appendLine(attachedFileText.take(10_000))
-                appendLine()
-            }
-            append(userPrompt)
         }
 
         val userContent = content("user") {
@@ -486,7 +688,7 @@ class NegmAiRepository(
         }
 
         val promptText = buildString {
-            appendLine("Analyze the following extracted web/media link resource and return strict JSON.")
+            appendLine("Analyze the following extracted web/media link resource and return strict JSON with keys: contentType, title, summary, keywords (array), keyPoints (array), answerToQuestion.")
             appendLine("URL: ${extracted.url}")
             appendLine("Detected Source Type: ${extracted.sourceType}")
             appendLine("Extracted Title: ${extracted.title}")
@@ -498,19 +700,27 @@ class NegmAiRepository(
         }
 
         try {
-            val (rawJson, usedModel) = runWithFallback(primaryLinkModel, "gemini-4-hydrogen", fallbackLinkModel) { model, _ ->
-                val buffer = StringBuilder()
-                model.generateContentStream(promptText).collect { chunk ->
-                    buffer.append(chunk.text.orEmpty())
+            val (rawJson, usedModel) = if (hasOwnerDirectKey(settings)) {
+                val (txt, modelName) = generateTextUnified(promptText, settings.customModelAlias, emptyList(), settings)
+                val cleaned = txt.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+                cleaned to modelName
+            } else {
+                runWithFallback(primaryLinkModel, "gemini-4-hydrogen", fallbackLinkModel) { model, _ ->
+                    val buffer = StringBuilder()
+                    model.generateContentStream(promptText).collect { chunk ->
+                        buffer.append(chunk.text.orEmpty())
+                    }
+                    buffer.toString()
                 }
-                buffer.toString()
             }
             val latency = System.currentTimeMillis() - started
             if (rawJson.isBlank()) {
                 logTelemetry("/api/v1/analyze-link", "POST", 500, latency, usedModel, "Empty JSON response")
                 throw IllegalStateException("Model returned empty JSON for link analysis.")
             }
-            val json = JSONObject(rawJson)
+            val json = runCatching { JSONObject(rawJson) }.getOrElse {
+                JSONObject().put("summary", rawJson)
+            }
             val contentType = json.optString("contentType", extracted.sourceType)
             val title = json.optString("title", extracted.title)
             val summary = json.optString("summary", "")
@@ -531,7 +741,7 @@ class NegmAiRepository(
                 put("answer_to_question", answer)
                 put("model", usedModel)
                 put("latency_ms", latency)
-            }.toString(2)
+            }.toString(2).replace("\\/", "/")
 
             dao.insertLearningLink(
                 LearningLinkEntity(
@@ -560,7 +770,7 @@ class NegmAiRepository(
             throw e
         } catch (e: Exception) {
             val latency = System.currentTimeMillis() - started
-            logTelemetry("/api/v1/analyze-link", "POST", 500, latency, "gemini-4-hydrogen", e.localizedMessage ?: "Link analysis failed")
+            logTelemetry("/api/v1/analyze-link", "POST", 500, latency, settings.customModelAlias, e.localizedMessage ?: "Link analysis failed")
             throw e
         }
     }
@@ -748,7 +958,9 @@ class NegmAiRepository(
                 isRemoteServer = false
             )
 
-        if (settings.customBackendUrl.isNotBlank()) {
+        if (settings.customBackendUrl.isNotBlank() &&
+            settings.apiEngineMode == com.example.data.preferences.ApiEngineMode.NEGM_FASTAPI.name
+        ) {
             return@withContext try {
                 val res = BackendApiClient.callRemoteBackend(
                     baseUrl = settings.customBackendUrl,
@@ -771,15 +983,18 @@ class NegmAiRepository(
             }
         }
 
-        // Execute locally against NEGM AI Core / Room / Firebase AI Logic
+        // Execute locally against NEGM AI Core / Owner Custom Model / Firebase AI / Room
         return@withContext try {
             val reqObj = runCatching { JSONObject(requestJson) }.getOrElse { JSONObject() }
-            val resultJson = when (endpointPath) {
-                "/api/v1/status" -> {
+            val resultJson = when {
+                endpointPath == "/api/v1/status" -> {
                     val chunks = dao.getAllKnowledgeChunksOnce().size
                     val fbStatus = FirebaseAvailability.status
                     JSONObject().apply {
                         put("platform", "NEGM AI")
+                        put("owner", settings.ownerDisplayName)
+                        put("custom_model_alias", settings.customModelAlias)
+                        put("engine_mode", settings.apiEngineMode)
                         put("status", "operational")
                         put("firebase_ai_ready", fbStatus.isFirebaseConfigured)
                         put("app_check_active", fbStatus.isAppCheckInstalled)
@@ -787,8 +1002,14 @@ class NegmAiRepository(
                         put("active_version", settings.activeModelVersion)
                     }
                 }
-                "/api/v1/models" -> {
+                endpointPath == "/api/v1/models" -> {
                     val arr = JSONArray()
+                    arr.put(JSONObject().apply {
+                        put("id", settings.customModelAlias)
+                        put("name", "${settings.customModelAlias} (Owner Custom Model)")
+                        put("provider", "NEGM AI (${settings.ownerDisplayName})")
+                        put("status", "ACTIVE")
+                    })
                     val defaults = listOf("gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-4-argon", "gemini-nano-banana-2.1")
                     defaults.forEach { mId ->
                         val m = dao.getModelById(mId)
@@ -805,7 +1026,22 @@ class NegmAiRepository(
                     }
                     JSONObject().put("models", arr)
                 }
-                "/api/v1/knowledge/search" -> {
+                endpointPath == "/v1/models" -> {
+                    val dataArr = JSONArray().apply {
+                        put(JSONObject().apply {
+                            put("id", settings.customModelAlias)
+                            put("object", "model")
+                            put("owned_by", settings.ownerDisplayName)
+                        })
+                        put(JSONObject().apply {
+                            put("id", "negm-core-v4")
+                            put("object", "model")
+                            put("owned_by", settings.ownerDisplayName)
+                        })
+                    }
+                    JSONObject().put("object", "list").put("data", dataArr)
+                }
+                endpointPath == "/api/v1/knowledge/search" -> {
                     val query = reqObj.optString("query", "AI")
                     val matches = searchKnowledge(query)
                     val hits = JSONArray()
@@ -819,44 +1055,108 @@ class NegmAiRepository(
                     }
                     JSONObject().put("query", query).put("matches", hits)
                 }
-                "/api/v1/analyze-link" -> {
+                endpointPath == "/api/v1/analyze-link" -> {
                     val url = reqObj.optString("url", "https://developer.android.com")
                     val q = reqObj.optString("question", "")
                     val res = analyzeLink(url, q, settings)
                     JSONObject(res.rawJson)
                 }
-                "/api/v1/summarize" -> {
-                    requireFirebaseOrBackend(settings)
+                endpointPath == "/api/v1/summarize" -> {
                     val text = reqObj.optString("text", "")
-                    val primary = buildTextModel("gemini-4-hydrogen")
-                    val (summary, usedModel) = runWithFallback(primary, "gemini-4-hydrogen", fallbackTextModel) { model, _ ->
-                        val buf = StringBuilder()
-                        model.generateContentStream("Summarize concisely with bullet points:\n$text").collect { c ->
-                            buf.append(c.text.orEmpty())
-                        }
-                        buf.toString()
-                    }
+                    val (summary, usedModel) = generateTextUnified(
+                        prompt = "Summarize concisely with bullet points:\n$text",
+                        requestedModel = settings.selectedModelId,
+                        historyMessages = emptyList(),
+                        settings = settings
+                    )
                     JSONObject()
                         .put("provider", "NEGM AI")
+                        .put("owner", settings.ownerDisplayName)
                         .put("summary", summary)
-                        .put("model", if (usedModel.contains("lite")) "negm-flash-lite" else "negm-core-v4")
+                        .put("model", usedModel)
                 }
-                "/api/v1/chat" -> {
-                    requireFirebaseOrBackend(settings)
+                endpointPath == "/api/v1/chat" -> {
                     val prompt = reqObj.optString("prompt", "Hello NEGM AI")
-                    val reqModel = reqObj.optString("model", "gemini-4-hydrogen")
-                    val primary = buildTextModel(reqModel)
-                    val (reply, usedModel) = runWithFallback(primary, reqModel, fallbackTextModel) { model, _ ->
-                        val chat = model.startChat()
-                        val buf = StringBuilder()
-                        chat.sendMessageStream(prompt).collect { c -> buf.append(c.text.orEmpty()) }
-                        buf.toString()
-                    }
+                    val reqModel = reqObj.optString("model", settings.customModelAlias)
+                    val (reply, usedModel) = generateTextUnified(
+                        prompt = prompt,
+                        requestedModel = reqModel,
+                        historyMessages = emptyList(),
+                        settings = settings
+                    )
                     JSONObject()
                         .put("provider", "NEGM AI")
                         .put("created_by", "NEGM AI")
+                        .put("owner", settings.ownerDisplayName)
                         .put("response", reply)
-                        .put("model", if (usedModel.contains("lite")) "negm-flash-lite" else "negm-core-v4")
+                        .put("model", usedModel)
+                }
+                endpointPath == "/v1/chat/completions" -> {
+                    val msgs = reqObj.optJSONArray("messages")
+                    val extractedPrompt = if (msgs != null && msgs.length() > 0) {
+                        msgs.getJSONObject(msgs.length() - 1).optString("content", "Hello NEGM AI")
+                    } else {
+                        reqObj.optString("prompt", "Hello NEGM AI")
+                    }
+                    val reqModel = reqObj.optString("model", settings.customModelAlias)
+                    val (reply, usedModel) = generateTextUnified(
+                        prompt = extractedPrompt,
+                        requestedModel = reqModel,
+                        historyMessages = emptyList(),
+                        settings = settings
+                    )
+                    JSONObject().apply {
+                        put("id", "chatcmpl-negm-${System.currentTimeMillis()}")
+                        put("object", "chat.completion")
+                        put("created", System.currentTimeMillis() / 1000)
+                        put("model", settings.customModelAlias.ifBlank { usedModel })
+                        put("provider", "NEGM AI")
+                        put("owner", settings.ownerDisplayName)
+                        put(
+                            "choices",
+                            JSONArray().put(
+                                JSONObject().apply {
+                                    put("index", 0)
+                                    put("message", JSONObject().put("role", "assistant").put("content", reply))
+                                    put("finish_reason", "stop")
+                                }
+                            )
+                        )
+                    }
+                }
+                endpointPath.startsWith("/v1beta/models/") && endpointPath.endsWith(":generateContent") -> {
+                    val contents = reqObj.optJSONArray("contents")
+                    val extractedPrompt = runCatching {
+                        val lastTurn = contents!!.getJSONObject(contents.length() - 1)
+                        val parts = lastTurn.getJSONArray("parts")
+                        parts.getJSONObject(0).getString("text")
+                    }.getOrElse { reqObj.optString("prompt", "Hello NEGM AI") }
+                    val reqModel = endpointPath.removePrefix("/v1beta/models/").substringBefore(":")
+                    val (reply, usedModel) = generateTextUnified(
+                        prompt = extractedPrompt,
+                        requestedModel = reqModel,
+                        historyMessages = emptyList(),
+                        settings = settings
+                    )
+                    JSONObject().apply {
+                        put(
+                            "candidates",
+                            JSONArray().put(
+                                JSONObject().apply {
+                                    put(
+                                        "content",
+                                        JSONObject()
+                                            .put("role", "model")
+                                            .put("parts", JSONArray().put(JSONObject().put("text", reply)))
+                                    )
+                                    put("finishReason", "STOP")
+                                }
+                            )
+                        )
+                        put("modelVersion", settings.customModelAlias.ifBlank { usedModel })
+                        put("provider", "NEGM AI")
+                        put("owner", settings.ownerDisplayName)
+                    }
                 }
                 else -> {
                     JSONObject().put("message", "Use Image Lab for binary bitmap payloads on $endpointPath")
@@ -864,18 +1164,18 @@ class NegmAiRepository(
             }
             val latency = System.currentTimeMillis() - started
             dao.incrementApiKeyUsage(keyEntity.id)
-            logTelemetry(endpointPath, method, 200, latency, settings.selectedModelId)
+            logTelemetry(endpointPath, method, 200, latency, settings.customModelAlias)
             ApiExecutionResult(
                 statusCode = 200,
                 latencyMs = latency,
-                responseJson = resultJson.toString(2),
+                responseJson = resultJson.toString(2).replace("\\/", "/"),
                 isRemoteServer = false
             )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             val latency = System.currentTimeMillis() - started
-            logTelemetry(endpointPath, method, 500, latency, settings.selectedModelId, e.localizedMessage ?: "API error")
+            logTelemetry(endpointPath, method, 500, latency, settings.customModelAlias, e.localizedMessage ?: "API error")
             ApiExecutionResult(
                 statusCode = 500,
                 latencyMs = latency,

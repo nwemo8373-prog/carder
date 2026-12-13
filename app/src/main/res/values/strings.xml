@@ -1,9 +1,9 @@
 <resources>
     <string name="app_name">NEGM AI</string>
-    <string name="nav_ai_core">AI Core</string>
-    <string name="nav_knowledge">Links &amp; RAG</string>
-    <string name="nav_image_lab">Image Lab</string>
-    <string name="nav_dev_api">API Center</string>
+    <string name="nav_ai_core">Chat</string>
+    <string name="nav_knowledge">Links</string>
+    <string name="nav_image_lab">Vision</string>
+    <string name="nav_dev_api">API</string>
     <string name="nav_admin">Admin</string>
     <string name="cd_negm_logo">NEGM AI Emblem</string>
     <string name="cd_hero_banner">NEGM AI Neural Network Horizon</string>

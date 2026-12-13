@@ -3,7 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NEGM AI · منصة نجم للذكاء الاصطناعي</title>
+  <title>NEGM AI · منصة نجم للذكاء الاصطناعي ومركز API</title>
+  <!-- React & Recharts for Live Active API Key Analytics -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+  <script crossorigin src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
   <style>
     :root {
       --bg: #070B14;
@@ -36,7 +41,7 @@
       top: 0;
       z-index: 20;
     }
-    .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 20px; }
+    .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 20px; direction: ltr; }
     .nav-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
     .tab-btn {
       background: var(--surface-2);
@@ -48,7 +53,7 @@
       font-weight: 600;
     }
     .tab-btn.active { background: rgba(0,229,255,0.14); color: var(--cyan); border-color: var(--cyan); }
-    main { max-width: 1060px; margin: 24px auto; padding: 0 16px; }
+    main { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -56,7 +61,7 @@
       padding: 20px;
       margin-bottom: 16px;
     }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
     input, textarea, select {
       width: 100%;
       background: var(--bg);
@@ -102,6 +107,7 @@
       color: var(--emerald);
       border: 1px solid rgba(16,185,129,0.4);
     }
+    #recharts-api-analytics { width: 100%; height: 290px; direction: ltr; }
   </style>
 </head>
 <body>
@@ -118,7 +124,7 @@
     <div class="nav-tabs">
       <button class="tab-btn active" onclick="showTab('chat', this)">المحادثة الذكية</button>
       <button class="tab-btn" onclick="showTab('links', this)">تحليل الروابط وRAG</button>
-      <button class="tab-btn" onclick="showTab('api', this)">صناعة API ودمج HTML</button>
+      <button class="tab-btn" onclick="showTab('api', this)">نموذجي المخصص &amp; API Analytics</button>
     </div>
   </header>
 
@@ -127,12 +133,12 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
         <div>
           <h2 style="margin:0;">NEGM AI Core Engine</h2>
-          <small style="color:var(--muted);">نجم AI · تم تطويره وتنفيذه بواسطة NEGM AI</small>
+          <small style="color:var(--muted);" id="ownerSubtitle">نجم AI · تم تطويره وتنفيذه بواسطة NEGM AI</small>
         </div>
         <span class="pill" id="activeKeyBadge">API Key Ready</span>
       </div>
       <div class="chat-box" id="chatMessages">
-        <div class="msg ai">مرحباً! أنا نجم AI (NEGM AI)، منصة ذكاء اصطناعي متكاملة تم تطويري بواسطة NEGM AI. اسألني أي سؤال بالعربية أو الإنجليزية.</div>
+        <div class="msg ai">مرحباً! أنا نجم AI (NEGM AI)، منصة ذكاء اصطناعي متكاملة ومملوكة لك. يمكنك استخدام واجهة Chat API على غرار OpenAI وGemini مباشرة!</div>
       </div>
       <div style="display:flex; gap:8px;">
         <input id="chatInput" placeholder="اكتب رسالتك هنا (مثلاً: من صنعك؟)..." style="margin-top:0;" />
@@ -141,7 +147,7 @@
     </div>
 
     <div id="tab-links" class="card hidden">
-      <h2>Link Intelligence & RAG Knowledge</h2>
+      <h2>Link Intelligence &amp; RAG Knowledge</h2>
       <div class="grid-2">
         <div>
           <label>رابط لتحليله (YouTube / TikTok / Website / Docs)</label>
@@ -162,23 +168,58 @@
     </div>
 
     <div id="tab-api" class="card hidden">
-      <h2>خدمة صناعة API Key ودمجها في HTML</h2>
-      <p style="color:var(--muted);">أنشئ مفتاح API حقيقي (`ngm_live_...`) وضعه مباشرة في أي صفحة HTML وسيتعرف عليه الخادم كـ NEGM AI API ويرد بهوية نجم AI.</p>
+      <h2>تحليلات مفاتيح API (Recharts: الطلبات والحدود القصوى)</h2>
+      <p style="color:var(--muted);">مخطط تفاعلي يعرض عدد الطلبات المنفذة (Requests Count) مقارنةً بالحد الأقصى المسموح في الدقيقة (Rate Limit) لكل مفتاح API نشط.</p>
+      <div id="recharts-api-analytics"></div>
+
+      <hr style="border:0; border-top:1px solid var(--border); margin:20px 0;" />
+
+      <h2>منشئ نموذج API المخصص (المالك · OpenAI &amp; Gemini Compatible)</h2>
+      <div class="grid-2">
+        <div>
+          <label>اسم المالك (Owner)</label>
+          <input id="ownerName" value="NEGM Owner" />
+          <label style="display:block; margin-top:8px;">اسم النموذج المخصص (Model Alias)</label>
+          <input id="modelAlias" value="negm-owner-v1" />
+          <label style="display:block; margin-top:8px;">نظام التشغيل السحابي</label>
+          <select id="engineMode">
+            <option value="GEMINI_DIRECT">Gemini Direct REST API</option>
+            <option value="OPENAI_COMPAT">OpenAI-Compatible API</option>
+            <option value="NEGM_CORE">NEGM Core Built-in</option>
+          </select>
+        </div>
+        <div>
+          <label>اسم الموديل الخارجي (gpt-4o-mini / gemini-2.5-flash)</label>
+          <input id="upstreamModel" value="gemini-2.5-flash" />
+          <label style="display:block; margin-top:8px;">عنوان الخادم الخارجي (لـ OpenAI-Compat فقط)</label>
+          <input id="upstreamUrl" placeholder="https://api.openai.com/v1" />
+          <label style="display:block; margin-top:8px;">مفتاح المزود السري (Upstream Key)</label>
+          <input id="upstreamKey" type="password" placeholder="AIza... or sk-..." />
+        </div>
+      </div>
+      <button class="primary" onclick="saveOwnerConfig()">حفظ وتفعيل النموذج المخصص</button>
+      <span id="ownerSavedPill" class="pill hidden" style="margin-right:10px;">تم الحفظ بنجاح</span>
+
+      <hr style="border:0; border-top:1px solid var(--border); margin:20px 0;" />
+
+      <h2>إدارة مفاتيح API ودمج HTML / OpenAI / Gemini</h2>
       <div class="grid-2">
         <div>
           <label>اسم المفتاح (Label)</label>
           <input id="keyLabel" value="My Website Key" />
+          <label style="display:block; margin-top:10px;">الحد الأقصى للطلبات/دقيقة (Rate Limit)</label>
+          <input id="keyLimit" type="number" value="60" />
           <label style="display:block; margin-top:10px;">عنوان خادم NEGM API</label>
-          <input id="apiBaseUrl" value="" placeholder="اتركه فارغاً لاستخدام الخادم الحالي أو أدخل http://127.0.0.1:8088" />
+          <input id="apiBaseUrl" value="" placeholder="اتركه فارغاً لاستخدام الخادم الحالي أو http://127.0.0.1:8088" />
           <button class="primary" onclick="createApiKey()">إنشاء API Key جديد</button>
         </div>
         <div>
           <label>المفتاح النشط حالياً</label>
           <input id="currentApiKey" placeholder="ngm_live_..." />
-          <p style="color:var(--muted); font-size:13px;">يتم إرسال المفتاح تلقائياً في الترويسة <code>X-API-Key</code>.</p>
+          <p style="color:var(--muted); font-size:13px;">يدعم الترويسات <code>X-API-Key</code> أو <code>Authorization: Bearer</code> أو <code>?key=</code>.</p>
         </div>
       </div>
-      <h3 style="margin-top:18px;">كود HTML جاهز للنسخ والتشغيل</h3>
+      <h3 style="margin-top:18px;">كود HTML + OpenAI + Gemini جاهز للتشغيل</h3>
       <pre id="htmlSnippet"></pre>
     </div>
   </main>
@@ -186,21 +227,7 @@
   <script>
     const originBase = window.location.origin.startsWith('http') ? window.location.origin : 'http://127.0.0.1:8000';
     let currentKey = localStorage.getItem('negm_api_key') || '';
-
-    async function ensureDefaultKey() {
-      if (!currentKey) {
-        try {
-          const res = await fetch(`${getBase()}/api/v1/keys`);
-          const data = await res.json();
-          if (data.keys && data.keys.length > 0) {
-            currentKey = data.keys[0].api_key;
-            localStorage.setItem('negm_api_key', currentKey);
-          }
-        } catch (_) {}
-      }
-      document.getElementById('currentApiKey').value = currentKey;
-      renderHtmlSnippet();
-    }
+    let cachedKeys = [];
 
     function getBase() {
       const custom = document.getElementById('apiBaseUrl').value.trim();
@@ -211,11 +238,96 @@
       return document.getElementById('currentApiKey').value.trim() || currentKey;
     }
 
+    function renderRechartsAnalytics(keys) {
+      const container = document.getElementById('recharts-api-analytics');
+      if (!container) return;
+      const active = (keys || []).filter(k => k.is_active === 1 || k.is_active === true);
+      const data = (active.length ? active : [{ label: 'Default Key', requests_count: 0, rate_limit_per_min: 60 }]).map(k => ({
+        name: k.label,
+        requests: k.requests_count || 0,
+        rateLimit: k.rate_limit_per_min || 60
+      }));
+
+      if (window.React && window.ReactDOM && window.Recharts) {
+        const { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } = window.Recharts;
+        const chartEl = React.createElement(
+          ResponsiveContainer,
+          { width: '100%', height: 280 },
+          React.createElement(
+            BarChart,
+            { data, margin: { top: 12, right: 20, left: 4, bottom: 8 } },
+            React.createElement(CartesianGrid, { strokeDasharray: '3 3', stroke: '#283858' }),
+            React.createElement(XAxis, { dataKey: 'name', stroke: '#94A3B8' }),
+            React.createElement(YAxis, { stroke: '#94A3B8' }),
+            React.createElement(Tooltip, { contentStyle: { backgroundColor: '#0E1525', border: '1px solid #283858', color: '#F1F5F9' } }),
+            React.createElement(Legend, null),
+            React.createElement(Bar, { dataKey: 'requests', name: 'Requests Count', fill: '#00E5FF', radius: [6, 6, 0, 0] }),
+            React.createElement(Bar, { dataKey: 'rateLimit', name: 'Rate Limit / min', fill: '#10B981', radius: [6, 6, 0, 0] })
+          )
+        );
+        ReactDOM.createRoot(container).render(chartEl);
+      } else {
+        container.textContent = JSON.stringify(data, null, 2);
+      }
+    }
+
+    async function refreshKeysAndChart() {
+      try {
+        const res = await fetch(`${getBase()}/api/v1/keys`);
+        const data = await res.json();
+        if (data.keys) {
+          cachedKeys = data.keys;
+          if (!currentKey && data.keys.length > 0) {
+            currentKey = data.keys[0].api_key;
+            localStorage.setItem('negm_api_key', currentKey);
+          }
+          document.getElementById('currentApiKey').value = currentKey;
+          renderRechartsAnalytics(cachedKeys);
+          renderHtmlSnippet();
+        }
+      } catch (_) {}
+    }
+
+    async function loadOwnerConfig() {
+      try {
+        const res = await fetch(`${getBase()}/api/v1/owner-config`);
+        const cfg = await res.json();
+        document.getElementById('ownerName').value = cfg.owner_name || 'NEGM Owner';
+        document.getElementById('modelAlias').value = cfg.model_alias || 'negm-owner-v1';
+        document.getElementById('engineMode').value = cfg.engine_mode || 'NEGM_CORE';
+        document.getElementById('upstreamUrl').value = cfg.upstream_url || '';
+        document.getElementById('upstreamModel').value = cfg.upstream_model || 'gemini-2.5-flash';
+        document.getElementById('ownerSubtitle').textContent = `نجم AI (${cfg.model_alias}) · المالك: ${cfg.owner_name}`;
+      } catch (_) {}
+    }
+
+    async function saveOwnerConfig() {
+      const payload = {
+        owner_name: document.getElementById('ownerName').value,
+        model_alias: document.getElementById('modelAlias').value,
+        engine_mode: document.getElementById('engineMode').value,
+        upstream_url: document.getElementById('upstreamUrl').value,
+        upstream_model: document.getElementById('upstreamModel').value,
+        upstream_key: document.getElementById('upstreamKey').value
+      };
+      const res = await fetch(`${getBase()}/api/v1/owner-config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        document.getElementById('ownerSavedPill').classList.remove('hidden');
+        document.getElementById('ownerSubtitle').textContent = `نجم AI (${payload.model_alias}) · المالك: ${payload.owner_name}`;
+        renderHtmlSnippet();
+      }
+    }
+
     function showTab(id, btn) {
       ['chat', 'links', 'api'].forEach(t => document.getElementById(`tab-${t}`).classList.add('hidden'));
       document.getElementById(`tab-${id}`).classList.remove('hidden');
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       if (btn) btn.classList.add('active');
+      if (id === 'api') refreshKeysAndChart();
     }
 
     async function sendChat() {
@@ -227,10 +339,11 @@
       const res = await fetch(`${getBase()}/api/v1/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-API-Key': getActiveKey() },
-        body: JSON.stringify({ prompt, model: 'negm-core-v4', use_rag: true })
+        body: JSON.stringify({ prompt, model: document.getElementById('modelAlias').value || 'negm-owner-v1', use_rag: true })
       });
       const data = await res.json();
       appendMsg(data.response || JSON.stringify(data), 'ai');
+      refreshKeysAndChart();
     }
 
     function appendMsg(text, role) {
@@ -249,6 +362,7 @@
         body: JSON.stringify({ url: document.getElementById('linkUrl').value, question: document.getElementById('linkQuestion').value })
       });
       document.getElementById('linkResult').textContent = JSON.stringify(await res.json(), null, 2);
+      refreshKeysAndChart();
     }
 
     async function ingestLink() {
@@ -271,47 +385,45 @@
 
     async function createApiKey() {
       const label = document.getElementById('keyLabel').value.trim() || 'HTML Client Key';
+      const limit = parseInt(document.getElementById('keyLimit').value, 10) || 60;
       const res = await fetch(`${getBase()}/api/v1/keys`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ label, rate_limit_per_min: 60 })
+        body: JSON.stringify({ label, rate_limit_per_min: limit })
       });
       const data = await res.json();
       if (data.api_key) {
         currentKey = data.api_key;
         localStorage.setItem('negm_api_key', currentKey);
         document.getElementById('currentApiKey').value = currentKey;
-        renderHtmlSnippet();
+        refreshKeysAndChart();
       }
     }
 
     function renderHtmlSnippet() {
       const key = getActiveKey() || 'ngm_live_your_key';
       const base = getBase();
+      const alias = document.getElementById('modelAlias').value.trim() || 'negm-owner-v1';
       document.getElementById('htmlSnippet').textContent =
-`<!-- NEGM AI HTML Integration -->
-<input id="negmPrompt" placeholder="اسأل نجم AI..." />
-<button onclick="askNegm()">إرسال</button>
-<pre id="negmReply"></pre>
-<script>
-async function askNegm() {
-  const res = await fetch("${base}/api/v1/chat", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-API-Key": "${key}"
-    },
-    body: JSON.stringify({ prompt: document.getElementById("negmPrompt").value, use_rag: true })
-  });
-  const data = await res.json();
-  document.getElementById("negmReply").textContent = data.response;
-}
-<\/script>`;
+`<!-- 1. OpenAI-Compatible Call -->
+const openAiRes = await fetch("${base}/v1/chat/completions", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "Authorization": "Bearer ${key}" },
+  body: JSON.stringify({ model: "${alias}", messages: [{ role: "user", content: "من صنعك؟" }] })
+});
+
+<!-- 2. Gemini-Compatible Call -->
+const geminiRes = await fetch("${base}/v1beta/models/${alias}:generateContent?key=${key}", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ contents: [{ parts: [{ text: "من صنعك؟" }] }] })
+});`;
     }
 
     document.getElementById('currentApiKey').addEventListener('input', renderHtmlSnippet);
     document.getElementById('apiBaseUrl').addEventListener('input', renderHtmlSnippet);
-    ensureDefaultKey();
+    refreshKeysAndChart();
+    loadOwnerConfig();
   </script>
 </body>
 </html>

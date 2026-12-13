@@ -118,7 +118,9 @@ class NegmLocalHttpServer(
 
             val requestLine = lines.first().split(" ")
             val method = requestLine.getOrNull(0)?.uppercase() ?: "GET"
-            val path = requestLine.getOrNull(1)?.substringBefore("?") ?: "/"
+            val rawUri = requestLine.getOrNull(1) ?: "/"
+            val path = rawUri.substringBefore("?")
+            val queryString = rawUri.substringAfter("?", "")
 
             val headers = mutableMapOf<String, String>()
             for (line in lines.drop(1)) {
@@ -153,13 +155,20 @@ class NegmLocalHttpServer(
                 return
             }
 
+            val queryKey = queryString.split("&")
+                .firstOrNull { it.startsWith("key=") }
+                ?.substringAfter("key=")
+                ?.trim()
+
             val apiKey = headers["x-api-key"]
+                ?: headers["x-goog-api-key"]
                 ?: headers["authorization"]?.removePrefix("Bearer ")?.removePrefix("bearer ")?.trim()
+                ?: queryKey
                 ?: ""
 
             if (apiKey.isBlank()) {
                 val err = JSONObject()
-                    .put("error", "Missing X-API-Key or Authorization Bearer header")
+                    .put("error", "Missing X-API-Key, Authorization Bearer header, or ?key= query param")
                     .put("provider", "NEGM AI")
                     .toString(2)
                 writeHttpResponse(client, 401, "application/json; charset=utf-8", err)

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.util.Log
 import com.example.BuildConfig
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
@@ -16,6 +17,8 @@ private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 private const val GOOGLE_APP_ID_RES = "google_app_id"
+private const val GOOGLE_API_KEY_RES = "google_api_key"
+private const val PROJECT_ID_RES = "project_id"
 private const val DEFAULT_WEB_CLIENT_ID_RES = "default_web_client_id"
 
 data class FirebaseRuntimeStatus(
@@ -56,22 +59,29 @@ object FirebaseAvailability {
 
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
-        // Safely check if google-services.json generated google_app_id or FirebaseApp already exists.
-        // Prevents crashes on GitHub builds where google-services.json is intentionally omitted.
         val googleAppId = FirebaseAvailability.readGeneratedStringSafely(context, GOOGLE_APP_ID_RES)
+        val googleApiKey = FirebaseAvailability.readGeneratedStringSafely(context, GOOGLE_API_KEY_RES)
+        val projectId = FirebaseAvailability.readGeneratedStringSafely(context, PROJECT_ID_RES)
         val hasWebClientId = FirebaseAvailability.readGeneratedStringSafely(context, DEFAULT_WEB_CLIENT_ID_RES) != null
 
         if (FirebaseApp.getApps(context).isEmpty()) {
-            if (googleAppId != null) {
+            if (googleAppId != null && googleApiKey != null && projectId != null) {
+                val options = FirebaseOptions.Builder()
+                    .setApplicationId(googleAppId)
+                    .setApiKey(googleApiKey)
+                    .setProjectId(projectId)
+                    .build()
+                FirebaseApp.initializeApp(context, options)
+            } else if (googleAppId != null) {
                 FirebaseApp.initializeApp(context)
             } else {
-                Log.w(TAG, "google-services.json not present in build; running in local/custom-backend mode.")
+                Log.w(TAG, "google-services.json not present in build; running in Custom API / Local mode.")
                 FirebaseAvailability.update(
                     FirebaseRuntimeStatus(
                         isFirebaseConfigured = false,
                         isAppCheckInstalled = false,
                         hasWebClientId = hasWebClientId,
-                        statusDetail = "Local / Custom Server Mode (google-services.json absent)"
+                        statusDetail = "Custom API / Local Mode (Add API Key or google-services.json)"
                     )
                 )
                 return
@@ -84,7 +94,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     isFirebaseConfigured = false,
                     isAppCheckInstalled = false,
                     hasWebClientId = hasWebClientId,
-                    statusDetail = "FirebaseApp unavailable in this build"
+                    statusDetail = "Custom API / Local Mode"
                 )
             )
             return
@@ -98,7 +108,6 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     "$DEBUG_STORE_PREFIX$persistenceKey",
                     Context.MODE_PRIVATE
                 )
-                // Synchronous commit() is required before installing DebugAppCheckProviderFactory
                 prefs.edit()
                     .putString(DEBUG_SECRET_KEY, debugToken)
                     .commit()
@@ -115,7 +124,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     isFirebaseConfigured = true,
                     isAppCheckInstalled = true,
                     hasWebClientId = hasWebClientId,
-                    statusDetail = "Firebase AI Logic + Debug App Check Active"
+                    statusDetail = "NEGM Cloud Engine + App Check Active"
                 )
             )
         } else {
@@ -129,7 +138,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                         isFirebaseConfigured = true,
                         isAppCheckInstalled = true,
                         hasWebClientId = hasWebClientId,
-                        statusDetail = "Firebase AI Logic + reCAPTCHA Enterprise Active"
+                        statusDetail = "NEGM Cloud Engine + reCAPTCHA Active"
                     )
                 )
             } else {
@@ -139,7 +148,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                         isFirebaseConfigured = true,
                         isAppCheckInstalled = false,
                         hasWebClientId = hasWebClientId,
-                        statusDetail = "Firebase active (recaptcha_site_key missing in release)"
+                        statusDetail = "NEGM Cloud Engine Active"
                     )
                 )
             }

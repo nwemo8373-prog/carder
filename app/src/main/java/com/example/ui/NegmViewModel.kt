@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
@@ -17,6 +18,8 @@ import com.example.data.ai.ImageAnalysisOutput
 import com.example.data.ai.LinkAnalysisOutput
 import com.example.data.ai.NegmAiRepository
 import com.example.data.ai.RagMatch
+import com.example.data.auth.NegmGoogleAuthHelper
+import com.example.data.auth.OwnerAuthState
 import com.example.data.local.AiModelEntity
 import com.example.data.local.ApiKeyEntity
 import com.example.data.local.ApiUsageLogEntity
@@ -29,6 +32,7 @@ import com.example.data.local.NegmDatabase
 import com.example.data.local.ServiceToggleEntity
 import com.example.data.network.ApiExecutionResult
 import com.example.data.network.NegmLocalHttpServer
+import com.example.data.preferences.ApiEngineMode
 import com.example.data.preferences.NegmPreferences
 import com.example.data.preferences.NegmSettings
 import kotlinx.coroutines.CancellationException
@@ -112,6 +116,10 @@ class NegmViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
     )
 
+    // Owner Google Sign-In Auth State
+    private val _ownerAuthState = MutableStateFlow(NegmGoogleAuthHelper.currentOwnerState(application))
+    val ownerAuthState: StateFlow<OwnerAuthState> = _ownerAuthState.asStateFlow()
+
     // Chat Streaming State
     private val _isChatStreaming = MutableStateFlow(false)
     val isChatStreaming: StateFlow<Boolean> = _isChatStreaming.asStateFlow()
@@ -174,6 +182,103 @@ class NegmViewModel(application: Application) : AndroidViewModel(application) {
                     _activeSessionId.value = list.first().id
                 }
             }
+        }
+    }
+
+    fun attemptSilentGoogleSignIn(context: Context) {
+        NegmGoogleAuthHelper.attemptAutoSignIn(context, viewModelScope) { state ->
+            _ownerAuthState.value = state
+            if (state.isSignedIn && state.displayName.isNotBlank()) {
+                val cur = settings.value
+                viewModelScope.launch {
+                    prefs.setCustomApiModelConfig(
+                        engineMode = cur.apiEngineMode,
+                        modelAlias = cur.customModelAlias,
+                        upstreamBaseUrl = cur.upstreamBaseUrl,
+                        upstreamModelId = cur.upstreamModelId,
+                        upstreamApiKey = cur.upstreamApiKey,
+                        customSystemPrompt = cur.customSystemPrompt,
+                        ownerDisplayName = state.displayName
+                    )
+                }
+            }
+        }
+    }
+
+    fun signInWithGoogle(context: Context) {
+        NegmGoogleAuthHelper.signInWithGoogle(
+            context = context,
+            scope = viewModelScope,
+            onLoading = { loading ->
+                _ownerAuthState.value = _ownerAuthState.value.copy(isLoading = loading, errorMessage = null)
+            },
+            onSuccess = { state ->
+                _ownerAuthState.value = state
+                val cur = settings.value
+                viewModelScope.launch {
+                    prefs.setCustomApiModelConfig(
+                        engineMode = cur.apiEngineMode,
+                        modelAlias = cur.customModelAlias,
+                        upstreamBaseUrl = cur.upstreamBaseUrl,
+                        upstreamModelId = cur.upstreamModelId,
+                        upstreamApiKey = cur.upstreamApiKey,
+                        customSystemPrompt = cur.customSystemPrompt,
+                        ownerDisplayName = state.displayName.ifBlank { cur.ownerDisplayName }
+                    )
+                }
+            },
+            onError = { err ->
+                _ownerAuthState.value = _ownerAuthState.value.copy(isLoading = false, errorMessage = err)
+            }
+        )
+    }
+
+    fun signOutOwner(context: Context) {
+        NegmGoogleAuthHelper.signOut(context, viewModelScope) { state ->
+            _ownerAuthState.value = state
+        }
+    }
+
+    fun saveCustomApiModelConfig(
+        engineMode: String,
+        modelAlias: String,
+        upstreamBaseUrl: String,
+        upstreamModelId: String,
+        upstreamApiKey: String,
+        customSystemPrompt: String,
+        ownerDisplayName: String
+    ) {
+        viewModelScope.launch {
+            val cleanAlias = modelAlias.trim().ifBlank { "negm-owner-v1" }
+            prefs.setCustomApiModelConfig(
+                engineMode = engineMode,
+                modelAlias = cleanAlias,
+                upstreamBaseUrl = upstreamBaseUrl,
+                upstreamModelId = upstreamModelId,
+                upstreamApiKey = upstreamApiKey,
+                customSystemPrompt = customSystemPrompt,
+                ownerDisplayName = ownerDisplayName
+            )
+            val providerTag = when (engineMode) {
+                ApiEngineMode.OPENAI_COMPAT.name -> "OWNER_OPENAI_API"
+                ApiEngineMode.GEMINI_DIRECT.name -> "OWNER_GEMINI_API"
+                ApiEngineMode.NEGM_FASTAPI.name -> "OWNER_FASTAPI"
+                else -> "NEGM_CORE"
+            }
+            dao.upsertModel(
+                AiModelEntity(
+                    id = "owner_custom_api",
+                    displayName = "$cleanAlias (Owner API)",
+                    provider = providerTag,
+                    modelId = upstreamModelId.trim().ifBlank { cleanAlias },
+                    version = "owner-1.0",
+                    status = "ACTIVE",
+                    thinkingLevel = "LOW",
+                    supportsVision = false,
+                    supportsImageGen = false,
+                    endpointUrl = upstreamBaseUrl.trim()
+                )
+            )
         }
     }
 

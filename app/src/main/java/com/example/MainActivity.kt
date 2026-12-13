@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Api
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.TravelExplore
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Api
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -41,6 +43,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,10 +54,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -107,6 +115,12 @@ fun NegmPlatformApp(viewModel: NegmViewModel) {
 
     var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
     val isServerRunning by viewModel.isLocalServerRunning.collectAsStateWithLifecycle()
+    val ownerAuth by viewModel.ownerAuthState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        viewModel.attemptSilentGoogleSignIn(context)
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
@@ -116,36 +130,51 @@ fun NegmPlatformApp(viewModel: NegmViewModel) {
             topBar = {
                 CenterAlignedTopAppBar(
                     title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        // Force LTR for "NEGM AI" brand lockup so it never reverses to "AI NEGM" in Arabic RTL
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.negm_icon_fg_1797202887843),
+                                    contentDescription = stringResource(R.string.cd_negm_logo),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "NEGM",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = " AI",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onBackground
+                                    )
+                                }
+                                if (isServerRunning) {
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    NegmStatusPill(label = "API LIVE", color = NegmEmerald)
+                                }
+                            }
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = { selectedIndex = 3 },
+                            modifier = Modifier.testTag("owner_profile_button")
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.negm_icon_fg_1797202887843),
-                                contentDescription = stringResource(R.string.cd_negm_logo),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(RoundedCornerShape(9.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.AccountCircle,
+                                contentDescription = if (ownerAuth.isSignedIn) "Owner: ${ownerAuth.displayName}" else "Owner Sign-In",
+                                tint = if (ownerAuth.isSignedIn) NegmEmerald else MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "NEGM",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = " AI",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                            }
-                            if (isServerRunning) {
-                                Spacer(modifier = Modifier.width(4.dp))
-                                NegmStatusPill(label = "API LIVE", color = NegmEmerald)
-                            }
                         }
                     },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
@@ -167,7 +196,14 @@ fun NegmPlatformApp(viewModel: NegmViewModel) {
                                         contentDescription = stringResource(dest.labelRes)
                                     )
                                 },
-                                label = { Text(stringResource(dest.labelRes)) },
+                                label = {
+                                    Text(
+                                        stringResource(dest.labelRes),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 modifier = Modifier.testTag(dest.testTag)
                             )
                         }
@@ -193,7 +229,14 @@ fun NegmPlatformApp(viewModel: NegmViewModel) {
                                         contentDescription = stringResource(dest.labelRes)
                                     )
                                 },
-                                label = { Text(stringResource(dest.labelRes)) },
+                                label = {
+                                    Text(
+                                        stringResource(dest.labelRes),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 modifier = Modifier.testTag(dest.testTag)
                             )
                         }
@@ -206,7 +249,11 @@ fun NegmPlatformApp(viewModel: NegmViewModel) {
                 ) {
                     val contentModifier = Modifier.widthIn(max = 900.dp)
                     when (selectedIndex) {
-                        0 -> ChatScreen(viewModel = viewModel, modifier = contentModifier)
+                        0 -> ChatScreen(
+                            viewModel = viewModel,
+                            onOpenApiCenter = { selectedIndex = 3 },
+                            modifier = contentModifier
+                        )
                         1 -> KnowledgeHubScreen(viewModel = viewModel, modifier = contentModifier)
                         2 -> ImageLabScreen(viewModel = viewModel, modifier = contentModifier)
                         3 -> DeveloperCenterScreen(viewModel = viewModel, modifier = contentModifier)

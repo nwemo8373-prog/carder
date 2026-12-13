@@ -87,6 +87,27 @@ object BackendApiClient {
             title = "Platform Health & Status",
             description = "Returns runtime engine health, service toggles, and RAG chunk count.",
             samplePayloadJson = "{}"
+        ),
+        ApiEndpointSpec(
+            method = "POST",
+            path = "/v1/chat/completions",
+            title = "OpenAI-Compatible Chat",
+            description = "Drop-in OpenAI Chat Completions endpoint for your custom owned model.",
+            samplePayloadJson = """{"model":"negm-owner-v1","messages":[{"role":"user","content":"من صنعك؟"}]}"""
+        ),
+        ApiEndpointSpec(
+            method = "POST",
+            path = "/v1beta/models/negm-owner-v1:generateContent",
+            title = "Gemini-Compatible API",
+            description = "Drop-in Gemini generateContent endpoint serving your custom owned model.",
+            samplePayloadJson = """{"contents":[{"parts":[{"text":"من صنعك؟"}]}]}"""
+        ),
+        ApiEndpointSpec(
+            method = "GET",
+            path = "/v1/models",
+            title = "OpenAI-Format Models",
+            description = "Lists your owned custom model alias in OpenAI format.",
+            samplePayloadJson = "{}"
         )
     )
 
@@ -125,7 +146,7 @@ object BackendApiClient {
     }
 
     fun pythonSnippet(baseUrl: String, apiKey: String, spec: ApiEndpointSpec): String {
-        val effectiveBase = baseUrl.ifBlank { "https://api.negm.ai" }
+        val effectiveBase = baseUrl.ifBlank { "http://127.0.0.1:8088" }
         return if (spec.method == "GET") {
             """
 import requests
@@ -145,6 +166,7 @@ response = requests.post(
     "$effectiveBase${spec.path}",
     headers={
         "X-API-Key": "$apiKey",
+        "Authorization": "Bearer $apiKey",
         "Content-Type": "application/json"
     },
     json=payload,
@@ -155,8 +177,37 @@ print(response.status_code, response.json())
         }
     }
 
+    fun openAiSdkSnippet(baseUrl: String, apiKey: String, modelAlias: String): String {
+        val effectiveBase = baseUrl.ifBlank { "http://127.0.0.1:8088" }.trimEnd('/') + "/v1"
+        val alias = modelAlias.ifBlank { "negm-owner-v1" }
+        return """
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="$effectiveBase",
+    api_key="$apiKey"
+)
+
+resp = client.chat.completions.create(
+    model="$alias",
+    messages=[{"role": "user", "content": "من صنعك؟"}]
+)
+print(resp.choices[0].message.content)
+        """.trimIndent()
+    }
+
+    fun geminiRestSnippet(baseUrl: String, apiKey: String, modelAlias: String): String {
+        val effectiveBase = baseUrl.ifBlank { "http://127.0.0.1:8088" }.trimEnd('/')
+        val alias = modelAlias.ifBlank { "negm-owner-v1" }
+        return """
+curl -X POST "$effectiveBase/v1beta/models/$alias:generateContent?key=$apiKey" \
+  -H "Content-Type: application/json" \
+  -d '{"contents":[{"parts":[{"text":"من صنعك؟"}]}]}'
+        """.trimIndent()
+    }
+
     fun javascriptSnippet(baseUrl: String, apiKey: String, spec: ApiEndpointSpec): String {
-        val effectiveBase = baseUrl.ifBlank { "https://api.negm.ai" }
+        val effectiveBase = baseUrl.ifBlank { "http://127.0.0.1:8088" }
         return if (spec.method == "GET") {
             """
 const res = await fetch("$effectiveBase${spec.path}", {
@@ -172,7 +223,8 @@ const res = await fetch("$effectiveBase${spec.path}", {
   method: "POST",
   headers: {
     "Content-Type": "application/json",
-    "X-API-Key": "$apiKey"
+    "X-API-Key": "$apiKey",
+    "Authorization": "Bearer $apiKey"
   },
   body: JSON.stringify(${spec.samplePayloadJson})
 });
