@@ -11,20 +11,23 @@
   <script crossorigin src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
   <style>
     :root {
-      --bg: #070B14;
-      --surface: #0E1525;
-      --surface-2: #151F35;
-      --cyan: #00E5FF;
+      --bg: #030712;
+      --surface: #0A1324;
+      --surface-2: #121E36;
+      --cyan: #00D4FF;
+      --gold: #F5B335;
       --emerald: #10B981;
-      --violet: #8B5CF6;
-      --text: #F1F5F9;
+      --text: #F8FAFC;
       --muted: #94A3B8;
-      --border: #283858;
+      --border: #233352;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      background: radial-gradient(circle at top right, rgba(0,229,255,0.08), transparent 45%), var(--bg);
+      background:
+        radial-gradient(circle at top right, rgba(245,179,53,0.09), transparent 40%),
+        radial-gradient(circle at top left, rgba(0,212,255,0.09), transparent 45%),
+        var(--bg);
       color: var(--text);
       font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
       min-height: 100vh;
@@ -34,7 +37,7 @@
       align-items: center;
       justify-content: space-between;
       padding: 14px 24px;
-      background: rgba(14, 21, 37, 0.88);
+      background: rgba(10, 19, 36, 0.92);
       backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
       position: sticky;
@@ -52,7 +55,7 @@
       cursor: pointer;
       font-weight: 600;
     }
-    .tab-btn.active { background: rgba(0,229,255,0.14); color: var(--cyan); border-color: var(--cyan); }
+    .tab-btn.active { background: rgba(245,179,53,0.14); color: var(--gold); border-color: var(--gold); }
     main { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
     .card {
       background: var(--surface);
@@ -73,8 +76,8 @@
       font-size: 14px;
     }
     button.primary {
-      background: linear-gradient(135deg, var(--cyan), var(--emerald));
-      color: #00242A;
+      background: linear-gradient(135deg, var(--gold), #D98A16);
+      color: #030712;
       border: none;
       border-radius: 10px;
       padding: 12px 18px;
@@ -84,7 +87,7 @@
     }
     .chat-box { max-height: 420px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
     .msg { padding: 12px 14px; border-radius: 14px; max-width: 85%; line-height: 1.6; }
-    .msg.user { align-self: flex-start; background: rgba(0,229,255,0.14); border: 1px solid rgba(0,229,255,0.35); }
+    .msg.user { align-self: flex-start; background: rgba(0,212,255,0.14); border: 1px solid rgba(0,212,255,0.35); }
     .msg.ai { align-self: flex-end; background: var(--surface-2); border: 1px solid var(--border); }
     pre {
       background: var(--bg);
@@ -103,23 +106,24 @@
       font-size: 12px;
       padding: 4px 10px;
       border-radius: 99px;
-      background: rgba(16,185,129,0.14);
-      color: var(--emerald);
-      border: 1px solid rgba(16,185,129,0.4);
+      background: rgba(245,179,53,0.14);
+      color: var(--gold);
+      border: 1px solid rgba(245,179,53,0.45);
     }
-    #recharts-api-analytics { width: 100%; height: 290px; direction: ltr; }
+    #recharts-api-analytics { width: 100%; height: 320px; direction: ltr; }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">
-      <!-- NEGM AI Custom Star-Prism Logo -->
-      <svg width="36" height="36" viewBox="0 0 64 64" fill="none" aria-label="NEGM AI Logo">
-        <rect width="64" height="64" rx="14" fill="#0B0F1A" stroke="#283858" stroke-width="2"/>
-        <polygon points="32,6 39,25 58,32 39,39 32,58 25,39 6,32 25,25" fill="#00E5FF"/>
-        <polygon points="32,16 36,28 48,32 36,36 32,48 28,36 16,32 28,28" fill="#10B981"/>
+      <!-- NEGM AI Custom Gold-Orbit N Emblem -->
+      <svg width="38" height="38" viewBox="0 0 64 64" fill="none" aria-label="NEGM AI Logo">
+        <rect width="64" height="64" rx="14" fill="#030712" stroke="#F5B335" stroke-width="2"/>
+        <ellipse cx="32" cy="34" rx="24" ry="11" transform="rotate(-22 32 34)" stroke="#F5B335" stroke-width="3.2"/>
+        <path d="M18 46V18H25L40 39V18H46V46H39L24 25V46H18Z" fill="#F8FAFC"/>
+        <circle cx="48" cy="15" r="3" fill="#00D4FF"/>
       </svg>
-      <span>NEGM <span style="color:var(--cyan)">AI</span></span>
+      <span>NEGM <span style="color:var(--gold)">AI</span></span>
     </div>
     <div class="nav-tabs">
       <button class="tab-btn active" onclick="showTab('chat', this)">المحادثة الذكية</button>
@@ -132,13 +136,13 @@
     <div id="tab-chat" class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
         <div>
-          <h2 style="margin:0;">NEGM AI Core Engine</h2>
+          <h2 style="margin:0;">NEGM-1 AI Core Engine</h2>
           <small style="color:var(--muted);" id="ownerSubtitle">نجم AI · تم تطويره وتنفيذه بواسطة NEGM AI</small>
         </div>
         <span class="pill" id="activeKeyBadge">API Key Ready</span>
       </div>
       <div class="chat-box" id="chatMessages">
-        <div class="msg ai">مرحباً! أنا نجم AI (NEGM AI)، منصة ذكاء اصطناعي متكاملة ومملوكة لك. يمكنك استخدام واجهة Chat API على غرار OpenAI وGemini مباشرة!</div>
+        <div class="msg ai">مرحباً! أنا نجم AI (NEGM-1)، منصة ذكاء اصطناعي متكاملة ومملوكة لك. يمكنك استخدام واجهة Chat API على غرار OpenAI وGemini مباشرة!</div>
       </div>
       <div style="display:flex; gap:8px;">
         <input id="chatInput" placeholder="اكتب رسالتك هنا (مثلاً: من صنعك؟)..." style="margin-top:0;" />
@@ -168,8 +172,8 @@
     </div>
 
     <div id="tab-api" class="card hidden">
-      <h2>تحليلات مفاتيح API (Recharts: الطلبات والحدود القصوى)</h2>
-      <p style="color:var(--muted);">مخطط تفاعلي يعرض عدد الطلبات المنفذة (Requests Count) مقارنةً بالحد الأقصى المسموح في الدقيقة (Rate Limit) لكل مفتاح API نشط.</p>
+      <h2>تحليلات مفاتيح API (Recharts: الطلبات والحدود القصوى + النسب المئوية)</h2>
+      <p style="color:var(--muted);">مرّر المؤشر فوق أي شريط لعرض الطابع الزمني (Timestamp)، عدد الطلبات، حد السرعة، ونسبة الاستهلاك والحصة المئوية بالتفصيل.</p>
       <div id="recharts-api-analytics"></div>
 
       <hr style="border:0; border-top:1px solid var(--border); margin:20px 0;" />
@@ -180,12 +184,12 @@
           <label>اسم المالك (Owner)</label>
           <input id="ownerName" value="NEGM Owner" />
           <label style="display:block; margin-top:8px;">اسم النموذج المخصص (Model Alias)</label>
-          <input id="modelAlias" value="negm-owner-v1" />
+          <input id="modelAlias" value="negm-1" />
           <label style="display:block; margin-top:8px;">نظام التشغيل السحابي</label>
           <select id="engineMode">
             <option value="GEMINI_DIRECT">Gemini Direct REST API</option>
             <option value="OPENAI_COMPAT">OpenAI-Compatible API</option>
-            <option value="NEGM_CORE">NEGM Core Built-in</option>
+            <option value="NEGM_CORE">NEGM-1 Core Built-in</option>
           </select>
         </div>
         <div>
@@ -228,6 +232,7 @@
     const originBase = window.location.origin.startsWith('http') ? window.location.origin : 'http://127.0.0.1:8000';
     let currentKey = localStorage.getItem('negm_api_key') || '';
     let cachedKeys = [];
+    let chartRoot = null;
 
     function getBase() {
       const custom = document.getElementById('apiBaseUrl').value.trim();
@@ -238,34 +243,86 @@
       return document.getElementById('currentApiKey').value.trim() || currentKey;
     }
 
+    function CustomApiTooltip({ active, payload, label }) {
+      if (!active || !payload || !payload.length) return null;
+      const row = payload[0].payload;
+      return React.createElement(
+        'div',
+        {
+          style: {
+            backgroundColor: '#0A1324',
+            border: '1px solid #F5B335',
+            borderRadius: '12px',
+            padding: '12px 14px',
+            color: '#F8FAFC',
+            boxShadow: '0 10px 28px rgba(0, 0, 0, 0.55)',
+            minWidth: '240px',
+            fontSize: '12px',
+            lineHeight: 1.55
+          }
+        },
+        React.createElement('div', { style: { fontWeight: 700, color: '#F5B335', fontSize: '13px', marginBottom: '4px' } }, label),
+        React.createElement('div', { style: { color: '#94A3B8', fontFamily: 'monospace', marginBottom: '8px' } }, `Timestamp: ${row.timestamp}`),
+        React.createElement('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '12px' } },
+          React.createElement('span', { style: { color: '#00D4FF' } }, 'Requests Count:'),
+          React.createElement('strong', null, `${row.requests}`)
+        ),
+        React.createElement('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '12px' } },
+          React.createElement('span', { style: { color: '#F5B335' } }, 'Rate Limit / min:'),
+          React.createElement('strong', null, `${row.rateLimit}`)
+        ),
+        React.createElement('hr', { style: { border: 0, borderTop: '1px solid #233352', margin: '8px 0' } }),
+        React.createElement('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '12px' } },
+          React.createElement('span', null, 'Quota Utilization:'),
+          React.createElement('strong', { style: { color: '#10B981' } }, `${row.quotaUtilizationPct}% of limit`)
+        ),
+        React.createElement('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '12px' } },
+          React.createElement('span', null, 'Traffic Share:'),
+          React.createElement('strong', { style: { color: '#00D4FF' } }, `${row.trafficSharePct}% of total`)
+        )
+      );
+    }
+
     function renderRechartsAnalytics(keys) {
       const container = document.getElementById('recharts-api-analytics');
       if (!container) return;
       const active = (keys || []).filter(k => k.is_active === 1 || k.is_active === true);
-      const data = (active.length ? active : [{ label: 'Default Key', requests_count: 0, rate_limit_per_min: 60 }]).map(k => ({
-        name: k.label,
-        requests: k.requests_count || 0,
-        rateLimit: k.rate_limit_per_min || 60
-      }));
+      const sourceRows = active.length ? active : [{ label: 'Default Key', requests_count: 0, rate_limit_per_min: 60, created_at: new Date().toISOString() }];
+      const totalReqs = Math.max(1, sourceRows.reduce((acc, k) => acc + (k.requests_count || 0), 0));
+      const nowStamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
+
+      const data = sourceRows.map(k => {
+        const reqs = k.requests_count || 0;
+        const limit = Math.max(1, k.rate_limit_per_min || 60);
+        return {
+          name: k.label,
+          requests: reqs,
+          rateLimit: limit,
+          quotaUtilizationPct: ((reqs / limit) * 100).toFixed(1),
+          trafficSharePct: ((reqs / totalReqs) * 100).toFixed(1),
+          timestamp: k.last_used_at || k.created_at || nowStamp
+        };
+      });
 
       if (window.React && window.ReactDOM && window.Recharts) {
         const { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } = window.Recharts;
         const chartEl = React.createElement(
           ResponsiveContainer,
-          { width: '100%', height: 280 },
+          { width: '100%', height: 300 },
           React.createElement(
             BarChart,
-            { data, margin: { top: 12, right: 20, left: 4, bottom: 8 } },
-            React.createElement(CartesianGrid, { strokeDasharray: '3 3', stroke: '#283858' }),
+            { data, margin: { top: 14, right: 20, left: 4, bottom: 8 } },
+            React.createElement(CartesianGrid, { strokeDasharray: '3 3', stroke: '#233352' }),
             React.createElement(XAxis, { dataKey: 'name', stroke: '#94A3B8' }),
             React.createElement(YAxis, { stroke: '#94A3B8' }),
-            React.createElement(Tooltip, { contentStyle: { backgroundColor: '#0E1525', border: '1px solid #283858', color: '#F1F5F9' } }),
+            React.createElement(Tooltip, { content: React.createElement(CustomApiTooltip) }),
             React.createElement(Legend, null),
-            React.createElement(Bar, { dataKey: 'requests', name: 'Requests Count', fill: '#00E5FF', radius: [6, 6, 0, 0] }),
-            React.createElement(Bar, { dataKey: 'rateLimit', name: 'Rate Limit / min', fill: '#10B981', radius: [6, 6, 0, 0] })
+            React.createElement(Bar, { dataKey: 'requests', name: 'Requests Count', fill: '#00D4FF', radius: [6, 6, 0, 0] }),
+            React.createElement(Bar, { dataKey: 'rateLimit', name: 'Rate Limit / min', fill: '#F5B335', radius: [6, 6, 0, 0] })
           )
         );
-        ReactDOM.createRoot(container).render(chartEl);
+        if (!chartRoot) chartRoot = ReactDOM.createRoot(container);
+        chartRoot.render(chartEl);
       } else {
         container.textContent = JSON.stringify(data, null, 2);
       }

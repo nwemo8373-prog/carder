@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEGM AI · منصة الذكاء الاصطناعي ونموذج NEGM-1</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a href="index.html" class="brand-lockup">
+      <img src="assets/negm_logo.png" alt="NEGM AI Logo" />
+      <div class="brand-title">NEGM <span>AI</span></div>
+    </a>
+    <nav class="nav-links">
+      <a class="nav-link active" href="index.html" data-ar="الرئيسية والمحادثة" data-en="Home & Chat">الرئيسية والمحادثة</a>
+      <a class="nav-link" href="developers.html" data-ar="بوابة المطورين & API" data-en="Developer Portal">بوابة المطورين &amp; API</a>
+      <a class="nav-link" href="documentation.html" data-ar="التوثيق" data-en="Documentation">التوثيق</a>
+      <a class="nav-link" href="admin.html" data-ar="الإدارة" data-en="Admin">الإدارة</a>
+      <button id="langToggleBtn" type="button" class="nav-link">AR / EN</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div>
+        <span class="badge">NEGM-1 · OPEN-WEIGHTS + LoRA + RAG</span>
+        <h1 style="margin:12px 0 8px; font-size:28px;" data-ar="منصة NEGM AI للذكاء الاصطناعي وواجهة المطورين" data-en="NEGM AI Platform & Public Developer API">
+          منصة NEGM AI للذكاء الاصطناعي وواجهة المطورين
+        </h1>
+        <p class="muted" style="font-size:15px;" data-ar="نموذج NEGM-1 مبني بشفافية على معمارية مفتوحة الأوزان (Qwen2.5-7B-Instruct / Apache-2.0) مع محولات LoRA/QLoRA للغة العربية واللهجة المصرية والبرمجة، ومدعوم بقاعدة معرفة متجهية RAG." data-en="NEGM-1 is built transparently on an open-weights Transformer base (Qwen2.5-7B-Instruct / Apache-2.0) with Arabic/Egyptian LoRA/QLoRA adapters and pgvector RAG grounding.">
+          نموذج NEGM-1 مبني بشفافية على معمارية مفتوحة الأوزان (Qwen2.5-7B-Instruct / Apache-2.0) مع محولات LoRA/QLoRA للغة العربية واللهجة المصرية والبرمجة، ومدعوم بقاعدة معرفة متجهية RAG.
+        </p>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
+          <a href="developers.html" class="btn primary" data-ar="احصل على API Key" data-en="Get API Key">احصل على API Key</a>
+          <a href="documentation.html" class="btn" data-ar="استعراض التوثيق" data-en="API Documentation">استعراض التوثيق</a>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:0; background:rgba(3,7,18,0.85); border-color:rgba(245,179,53,0.4);">
+        <label class="muted" data-ar="عنوان خادم Backend API (لتشغيل GitHub Pages مع السيرفر الخاص بك)" data-en="Backend API URL (GitHub Pages / Custom Server)">عنوان خادم Backend API</label>
+        <input id="globalBackendUrl" placeholder="http://127.0.0.1:8000" />
+        <label class="muted" style="display:block; margin-top:10px;" data-ar="مفتاح API التجريبي (يُحفظ في الجلسة فقط)" data-en="API Key (Session Playground Only)">مفتاح API التجريبي</label>
+        <input id="homeApiKey" type="password" placeholder="ngm_live_..." />
+        <div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center;">
+          <span id="healthBadge" class="badge cyan">Checking Backend...</span>
+          <a id="swaggerLink" href="#" target="_blank" rel="noopener">Swagger /docs ↗</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="card gold-border">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+        <div>
+          <h2 style="margin:0;" data-ar="محادثة مباشرة مع NEGM-1 (Streaming + RAG)" data-en="Live Chat with NEGM-1 (Streaming + RAG)">محادثة مباشرة مع NEGM-1 (Streaming + RAG)</h2>
+          <span class="muted" data-ar="يدعم العربية الفصحى واللهجة المصرية وكتابة الأكواد مع الاسترجاع المعرفي" data-en="Supports Arabic, Egyptian dialect, coding & verified RAG citations">يدعم العربية الفصحى واللهجة المصرية وكتابة الأكواد مع الاسترجاع المعرفي</span>
+        </div>
+        <select id="chatModelSelect" style="width:auto; min-width:160px;">
+          <option value="negm-1">negm-1 (Flagship)</option>
+          <option value="negm-1-mini">negm-1-mini (Fast)</option>
+        </select>
+      </div>
+      <div class="chat-stream" id="homeChatLog">
+        <div class="msg ai">أهلاً بك! أنا NEGM-1. أدخل مفتاح API في البطاقة بالأعلى أو أنشئ مفتاحاً من بوابة المطورين لبدء المحادثة المتدفقة.</div>
+      </div>
+      <div style="display:flex; gap:10px;">
+        <input id="homeChatInput" placeholder="اكتب رسالتك بالعربية أو المصرية أو الإنجليزية..." style="margin-top:0;" />
+        <button class="primary" type="button" onclick="sendHomeChat()" data-ar="إرسال" data-en="Send">إرسال</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;" data-ar="النماذج وشفافية البناء (Model Transparency)" data-en="Models & Architecture Transparency">النماذج وشفافية البناء (Model Transparency)</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Model ID</th>
+              <th>Base Architecture</th>
+              <th>License</th>
+              <th>Capabilities</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="modelsTableBody">
+            <tr><td colspan="5" class="muted">Loading models from backend...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;" data-ar="الخطط والحدود المربوطة بإعدادات الإدارة" data-en="Dynamic Plans & Quotas">الخطط والحدود المربوطة بإعدادات الإدارة</h2>
+      <div class="grid-3" id="plansGrid">
+        <div class="card"><span class="muted">Loading live plans...</span></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    async function loadHomeData() {
+      const base = NegmApp.getBackendBase();
+      document.getElementById('swaggerLink').href = `${base}/docs`;
+      try {
+        const st = await fetch(`${base}/api/v1/status`).then(r => r.json());
+        document.getElementById('healthBadge').textContent = `LIVE · ${st.primary_model || 'negm-1'}`;
+        document.getElementById('healthBadge').className = 'badge emerald';
+      } catch (e) {
+        document.getElementById('healthBadge').textContent = 'Backend Offline';
+        document.getElementById('healthBadge').className = 'badge red';
+      }
+
+      try {
+        const modelsData = await fetch(`${base}/api/v1/models`).then(r => r.json());
+        const tbody = document.getElementById('modelsTableBody');
+        tbody.innerHTML = (modelsData.models || []).map(m => `
+          <tr>
+            <td><strong>${m.id}</strong></td>
+            <td>${m.base_model}</td>
+            <td><span class="badge">${m.base_license}</span></td>
+            <td class="muted">${(m.capabilities || []).join(', ')}</td>
+            <td><span class="badge emerald">${m.status}</span></td>
+          </tr>
+        `).join('');
+      } catch (_) {}
+
+      try {
+        const plansData = await fetch(`${base}/api/v1/plans`).then(r => r.json());
+        document.getElementById('plansGrid').innerHTML = (plansData.plans || []).map(p => `
+          <div class="card gold-border" style="margin-bottom:0;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <h3 style="margin:0;">${p.name}</h3>
+              <span class="badge">$${p.price_usd_monthly}/mo</span>
+            </div>
+            <p class="muted" style="margin:10px 0 0;">
+              • Rate Limit: <strong>${p.requests_per_min} req/min</strong><br/>
+              • Monthly Quota: <strong>${p.monthly_request_quota.toLocaleString()} req</strong><br/>
+              • Max Tokens/Req: <strong>${p.max_tokens_per_request.toLocaleString()}</strong>
+            </p>
+          </div>
+        `).join('');
+      } catch (_) {}
+    }
+
+    async function sendHomeChat() {
+      const input = document.getElementById('homeChatInput');
+      const key = document.getElementById('homeApiKey').value.trim();
+      const prompt = input.value.trim();
+      if (!prompt) return;
+      input.value = '';
+      const log = document.getElementById('homeChatLog');
+      const userDiv = document.createElement('div');
+      userDiv.className = 'msg user';
+      userDiv.textContent = prompt;
+      log.appendChild(userDiv);
+
+      const aiDiv = document.createElement('div');
+      aiDiv.className = 'msg ai';
+      aiDiv.textContent = '...';
+      log.appendChild(aiDiv);
+      log.scrollTop = log.scrollHeight;
+
+      try {
+        const data = await NegmApp.apiFetch('/api/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+          body: JSON.stringify({
+            model: document.getElementById('chatModelSelect').value,
+            messages: [{ role: 'user', content: prompt }],
+            use_rag: true,
+            stream: false
+          })
+        });
+        aiDiv.textContent = `${data.response}\n\n[${data.model} · ${data.total_tokens} tokens · ${data.latency_ms}ms]`;
+      } catch (err) {
+        aiDiv.textContent = `Error: ${err.message}`;
+      }
+      log.scrollTop = log.scrollHeight;
+    }
+
+    document.addEventListener('DOMContentLoaded', loadHomeData);
+  </script>
+</body>
+</html>

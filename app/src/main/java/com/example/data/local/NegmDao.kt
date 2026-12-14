@@ -105,6 +105,9 @@ interface NegmDao {
     @Query("SELECT * FROM api_usage_logs ORDER BY timestamp DESC LIMIT 100")
     fun observeUsageLogs(): Flow<List<ApiUsageLogEntity>>
 
+    @Query("SELECT * FROM api_usage_logs ORDER BY timestamp DESC")
+    suspend fun getUsageLogsOnce(): List<ApiUsageLogEntity>
+
     @Query("SELECT * FROM api_usage_logs WHERE errorMessage != '' ORDER BY timestamp DESC LIMIT 50")
     fun observeErrorLogs(): Flow<List<ApiUsageLogEntity>>
 

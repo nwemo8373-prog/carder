@@ -58,6 +58,17 @@ abstract class NegmDatabase : RoomDatabase() {
         private suspend fun seedInitialConfiguration(dao: NegmDao) {
             val defaultModels = listOf(
                 AiModelEntity(
+                    id = "negm-1",
+                    displayName = "NEGM-1 (Open-Weights + LoRA + RAG)",
+                    provider = "NEGM_CORE",
+                    modelId = "negm-1",
+                    version = "1.0.0",
+                    status = "ACTIVE",
+                    thinkingLevel = "LOW",
+                    supportsVision = false,
+                    supportsImageGen = false
+                ),
+                AiModelEntity(
                     id = "gemini-4-hydrogen",
                     displayName = "NEGM Core v4 (Flagship)",
                     provider = "NEGM_CORE",

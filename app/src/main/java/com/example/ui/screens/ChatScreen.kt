@@ -364,7 +364,14 @@ fun ChatScreen(
             ) {
                 IconButton(
                     onClick = {
-                        filePicker.launch(arrayOf("text/*", "application/json", "application/xml"))
+                        filePicker.launch(
+                            arrayOf(
+                                "text/*",
+                                "application/json",
+                                "application/pdf",
+                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                            )
+                        )
                     },
                     modifier = Modifier.testTag("attach_file_button")
                 ) {
@@ -535,21 +542,21 @@ private fun EmptyChatHero(onPromptSelected: (String) -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.negm_icon_fg_1797202887843),
+                        painter = painterResource(id = R.drawable.negm_brand_emblem),
                         contentDescription = stringResource(R.string.cd_negm_logo),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(14.dp))
                     )
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                            Text("NEGM AI STUDIO CORE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = com.example.ui.theme.NegmGold, modifier = Modifier.size(16.dp))
+                            Text("NEGM-1 · CORE PLATFORM", style = MaterialTheme.typography.labelSmall, color = com.example.ui.theme.NegmGold)
                         }
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            "نجم AI · تم تطويره بواسطة NEGM AI",
+                            "نجم AI · منصة ذكاء اصطناعي خاصة",
                             style = MaterialTheme.typography.titleLarge,
                             color = Color.White
                         )

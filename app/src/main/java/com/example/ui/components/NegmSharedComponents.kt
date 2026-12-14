@@ -30,6 +30,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,7 +53,11 @@ import com.example.data.local.ApiKeyEntity
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.NegmCyan
 import com.example.ui.theme.NegmEmerald
+import com.example.ui.theme.NegmGold
 import com.example.ui.theme.NegmWarning
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun NegmGlassCard(
@@ -223,21 +231,35 @@ fun ApiKeyUsageChartCard(
     val maxVal = (displayKeys.maxOfOrNull { maxOf(it.requestsCount, it.rateLimitPerMin) } ?: 60)
         .coerceAtLeast(10)
         .toFloat()
+    val totalRequests = displayKeys.sumOf { it.requestsCount }.coerceAtLeast(1)
+    var inspectedKeyId by remember(displayKeys) { mutableStateOf(displayKeys.firstOrNull()?.id) }
+    val inspectedItem = displayKeys.firstOrNull { it.id == inspectedKeyId } ?: displayKeys.firstOrNull()
+    val formatter = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US) }
 
-    NegmGlassCard(modifier = modifier) {
+    NegmGlassCard(
+        modifier = modifier,
+        borderColor = NegmGold.copy(alpha = 0.45f)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Active API Key Analytics", style = MaterialTheme.typography.titleMedium)
+            Column {
+                Text("Active API Key Analytics", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Tap any key row to inspect timestamp & percentage breakdown",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(NegmCyan))
                     Text("Requests", style = MaterialTheme.typography.labelSmall)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(NegmEmerald))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(NegmGold))
                     Text("Rate Limit", style = MaterialTheme.typography.labelSmall)
                 }
             }
@@ -253,60 +275,135 @@ fun ApiKeyUsageChartCard(
             val trackColor = MaterialTheme.colorScheme.surfaceVariant
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 displayKeys.take(6).forEach { item ->
-                    Column {
+                    val quotaPct = if (item.rateLimitPerMin > 0) {
+                        (item.requestsCount * 100f / item.rateLimitPerMin)
+                    } else 0f
+                    val sharePct = (item.requestsCount * 100f / totalRequests)
+                    val isSelected = inspectedItem?.id == item.id
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                        else Color.Transparent,
+                        border = if (isSelected) BorderStroke(1.dp, NegmGold.copy(alpha = 0.55f)) else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { inspectedKeyId = item.id }
+                            .testTag("analytics_key_row_${item.id}")
+                    ) {
+                        Column(modifier = Modifier.padding(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    item.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    String.format(
+                                        Locale.US,
+                                        "%d req (%.1f%% limit · %.1f%% share) · %d/min",
+                                        item.requestsCount,
+                                        quotaPct,
+                                        sharePct,
+                                        item.rateLimitPerMin
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NegmGold
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(5.dp))
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(18.dp)
+                            ) {
+                                val w = size.width
+                                val barH = 7.dp.toPx()
+                                val gap = 4.dp.toPx()
+                                drawRoundRect(
+                                    color = trackColor,
+                                    topLeft = Offset.Zero,
+                                    size = Size(w, barH),
+                                    cornerRadius = CornerRadius(4.dp.toPx())
+                                )
+                                val reqFraction = (item.requestsCount / maxVal).coerceIn(0.03f, 1f)
+                                drawRoundRect(
+                                    color = NegmCyan,
+                                    topLeft = Offset.Zero,
+                                    size = Size(w * reqFraction, barH),
+                                    cornerRadius = CornerRadius(4.dp.toPx())
+                                )
+                                drawRoundRect(
+                                    color = trackColor,
+                                    topLeft = Offset(0f, barH + gap),
+                                    size = Size(w, barH),
+                                    cornerRadius = CornerRadius(4.dp.toPx())
+                                )
+                                val limitFraction = (item.rateLimitPerMin / maxVal).coerceIn(0.05f, 1f)
+                                drawRoundRect(
+                                    color = NegmGold,
+                                    topLeft = Offset(0f, barH + gap),
+                                    size = Size(w * limitFraction, barH),
+                                    cornerRadius = CornerRadius(4.dp.toPx())
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (inspectedItem != null) {
+                val quotaPct = if (inspectedItem.rateLimitPerMin > 0) {
+                    (inspectedItem.requestsCount * 100f / inspectedItem.rateLimitPerMin)
+                } else 0f
+                val sharePct = (inspectedItem.requestsCount * 100f / totalRequests)
+                val tsLabel = formatter.format(Date(inspectedItem.createdAt))
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.background,
+                    border = BorderStroke(1.dp, NegmGold.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                item.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
+                                "Breakdown · ${inspectedItem.label}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = NegmGold,
+                                fontWeight = FontWeight.Bold
                             )
                             Text(
-                                "${item.requestsCount} req · ${item.rateLimitPerMin}/min",
+                                "Timestamp: $tsLabel",
                                 style = MaterialTheme.typography.labelSmall,
+                                fontFamily = JetBrainsMonoFamily,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Canvas(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(18.dp)
-                        ) {
-                            val w = size.width
-                            val barH = 7.dp.toPx()
-                            val gap = 4.dp.toPx()
-                            drawRoundRect(
-                                color = trackColor,
-                                topLeft = Offset.Zero,
-                                size = Size(w, barH),
-                                cornerRadius = CornerRadius(4.dp.toPx())
-                            )
-                            val reqFraction = (item.requestsCount / maxVal).coerceIn(0.03f, 1f)
-                            drawRoundRect(
-                                color = NegmCyan,
-                                topLeft = Offset.Zero,
-                                size = Size(w * reqFraction, barH),
-                                cornerRadius = CornerRadius(4.dp.toPx())
-                            )
-                            drawRoundRect(
-                                color = trackColor,
-                                topLeft = Offset(0f, barH + gap),
-                                size = Size(w, barH),
-                                cornerRadius = CornerRadius(4.dp.toPx())
-                            )
-                            val limitFraction = (item.rateLimitPerMin / maxVal).coerceIn(0.05f, 1f)
-                            drawRoundRect(
-                                color = NegmEmerald,
-                                topLeft = Offset(0f, barH + gap),
-                                size = Size(w * limitFraction, barH),
-                                cornerRadius = CornerRadius(4.dp.toPx())
-                            )
-                        }
+                        Text(
+                            String.format(
+                                Locale.US,
+                                "Requests: %d  |  Rate Limit: %d/min  |  Quota Utilization: %.1f%%  |  Traffic Share: %.1f%%",
+                                inspectedItem.requestsCount,
+                                inspectedItem.rateLimitPerMin,
+                                quotaPct,
+                                sharePct
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
             }

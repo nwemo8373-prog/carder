@@ -66,26 +66,35 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `link fetcher and developer api client generate valid classifications and openapi spec`() {
+    fun `link fetcher and developer api client generate valid classifications, ssrf guards, and openapi spec`() {
         assertEquals("YOUTUBE", LinkFetcher.detectSourceType("https://www.youtube.com/watch?v=abc123"))
         assertEquals("TIKTOK", LinkFetcher.detectSourceType("https://www.tiktok.com/@negm/video/123"))
         assertEquals("DOCS", LinkFetcher.detectSourceType("https://developer.android.com/jetpack/compose"))
 
+        // SSRF Guard assertions
+        assertTrue(LinkFetcher.validateSafePublicUrl("http://127.0.0.1:8080/admin", resolveDns = false).isFailure)
+        assertTrue(LinkFetcher.validateSafePublicUrl("http://169.254.169.254/latest/meta-data/", resolveDns = false).isFailure)
+        assertTrue(LinkFetcher.validateSafePublicUrl("http://localhost/internal", resolveDns = false).isFailure)
+        assertTrue(LinkFetcher.validateSafePublicUrl("http://192.168.1.10/", resolveDns = false).isFailure)
+        assertTrue(LinkFetcher.validateSafePublicUrl("file:///etc/passwd", resolveDns = false).isFailure)
+        assertTrue(LinkFetcher.validateSafePublicUrl("https://developer.android.com/jetpack/compose", resolveDns = false).isSuccess)
+
         val spec = BackendApiClient.openApiSpecJson("")
-        assertTrue(spec.contains("/api/v1/chat"))
-        assertTrue(spec.contains("/api/v1/analyze-link"))
-        assertTrue(spec.contains("/api/v1/knowledge/search"))
+        assertTrue(spec.contains("/api/v1/chat/completions"))
+        assertTrue(spec.contains("/api/v1/analyze/link"))
+        assertTrue(spec.contains("/api/v1/analyze/document"))
+        assertTrue(spec.contains("/api/v1/models/negm-1"))
 
         val htmlEmbed = BackendApiClient.htmlEmbedSnippet("http://127.0.0.1:8088", "ngm_live_test123")
         assertTrue(htmlEmbed.contains("X-API-Key"))
         assertTrue(htmlEmbed.contains("ngm_live_test123"))
         assertTrue(htmlEmbed.contains("/api/v1/chat"))
 
-        val openAiSnippet = BackendApiClient.openAiSdkSnippet("http://127.0.0.1:8088", "ngm_live_test123", "negm-owner-v1")
+        val openAiSnippet = BackendApiClient.openAiSdkSnippet("http://127.0.0.1:8088", "ngm_live_test123", "negm-1")
         assertTrue(openAiSnippet.contains("OpenAI("))
-        assertTrue(openAiSnippet.contains("negm-owner-v1"))
+        assertTrue(openAiSnippet.contains("negm-1"))
 
-        val geminiSnippet = BackendApiClient.geminiRestSnippet("http://127.0.0.1:8088", "ngm_live_test123", "negm-owner-v1")
+        val geminiSnippet = BackendApiClient.geminiRestSnippet("http://127.0.0.1:8088", "ngm_live_test123", "negm-1")
         assertTrue(geminiSnippet.contains(":generateContent?key=ngm_live_test123"))
 
         val context = ApplicationProvider.getApplicationContext<Context>()

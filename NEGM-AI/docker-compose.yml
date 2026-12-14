@@ -1,0 +1,48 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: negm-ai-postgres
+    environment:
+      POSTGRES_USER: negm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-negm_dev_password}
+      POSTGRES_DB: negm_ai
+    ports:
+      - "5432:5432"
+    volumes:
+      - negm_pgdata:/var/lib/postgresql/data
+      - ./migrations/001_init_postgres_pgvector.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U negm -d negm_ai"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: negm-ai-backend
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://negm:${POSTGRES_PASSWORD:-negm_dev_password}@postgres:5432/negm_ai
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    image: nginx:alpine
+    container_name: negm-ai-frontend
+    ports:
+      - "8080:80"
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+    depends_on:
+      - backend
+
+volumes:
+  negm_pgdata:

@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEGM AI · Developer Portal &amp; Recharts API Analytics</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+  <script crossorigin src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a href="index.html" class="brand-lockup">
+      <img src="assets/negm_logo.png" alt="NEGM AI Logo" />
+      <div class="brand-title">NEGM <span>AI</span></div>
+    </a>
+    <nav class="nav-links">
+      <a class="nav-link" href="index.html" data-ar="الرئيسية والمحادثة" data-en="Home & Chat">الرئيسية والمحادثة</a>
+      <a class="nav-link active" href="developers.html" data-ar="بوابة المطورين & API" data-en="Developer Portal">بوابة المطورين &amp; API</a>
+      <a class="nav-link" href="documentation.html" data-ar="التوثيق" data-en="Documentation">التوثيق</a>
+      <a class="nav-link" href="admin.html" data-ar="الإدارة" data-en="Admin">الإدارة</a>
+      <button id="langToggleBtn" type="button" class="nav-link">AR / EN</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <div class="grid-2">
+        <div>
+          <h2 style="margin-top:0;" data-ar="حساب المطور (التسجيل والدخول)" data-en="Developer Authentication">حساب المطور (التسجيل والدخول)</h2>
+          <input id="devEmail" placeholder="developer@example.com" />
+          <input id="devPassword" type="password" placeholder="Password (min 8 chars)" />
+          <input id="devFullName" placeholder="Full Name (for new account)" />
+          <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
+            <button class="primary" type="button" onclick="devLogin()">Login</button>
+            <button type="button" onclick="devRegister()">Register</button>
+            <button type="button" class="danger" onclick="devLogout()">Sign Out</button>
+          </div>
+          <p id="authStatus" class="muted" style="margin-top:8px;">Not signed in</p>
+        </div>
+        <div>
+          <h2 style="margin-top:0;" data-ar="إعداد الخادم والملخص" data-en="Backend & Quota Summary">إعداد الخادم والملخص</h2>
+          <label class="muted">Backend API Base URL</label>
+          <input id="globalBackendUrl" placeholder="http://127.0.0.1:8000" />
+          <div id="accountSummary" class="card" style="margin-top:12px; margin-bottom:0; background:var(--bg);">
+            <span class="muted">Sign in to inspect your Plan, RPM limit, and Monthly Quota.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card gold-border">
+      <h2 style="margin-top:0;" data-ar="تحليلات مفاتيح API (Recharts + Custom Breakdown Tooltip)" data-en="API Key Analytics (Recharts + Custom Breakdown Tooltip)">تحليلات مفاتيح API (Recharts + Custom Breakdown Tooltip)</h2>
+      <p class="muted" data-ar="مرّر المؤشر على أي مفتاح لعرض الطابع الزمني، الطلبات، الحد الأقصى، ونسبة الاستهلاك والحصة المئوية." data-en="Hover any bar to inspect timestamp, request count, rate limit, quota utilization %, and traffic share %.">
+        مرّر المؤشر على أي مفتاح لعرض الطابع الزمني، الطلبات، الحد الأقصى، ونسبة الاستهلاك والحصة المئوية.
+      </p>
+      <div id="recharts-dev-analytics"></div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;" data-ar="إنشاء وإدارة مفاتيح API (تُعرض مرة واحدة عند الإنشاء)" data-en="API Keys Management (SHA-256 Hashed, Shown Once)">إنشاء وإدارة مفاتيح API (SHA-256 Hashed)</h2>
+      <div class="grid-2" style="align-items:end;">
+        <div>
+          <label class="muted">Key Label</label>
+          <input id="newKeyLabel" value="Production Web Client" />
+        </div>
+        <div>
+          <label class="muted">Custom Rate Limit / min (capped by Plan)</label>
+          <input id="newKeyRpm" type="number" value="60" />
+        </div>
+      </div>
+      <div style="margin-top:10px;">
+        <button class="primary" type="button" onclick="createDevKey()">Create API Key</button>
+      </div>
+
+      <div id="oneTimeKeyBanner" class="card gold-border hidden" style="margin-top:14px; background:rgba(245,179,53,0.1);">
+        <strong style="color:var(--gold);">Copy Your New API Key Now (Shown Only Once):</strong>
+        <pre id="oneTimeRawKey" style="margin:8px 0;"></pre>
+        <button type="button" onclick="copyOneTimeKey()">Copy &amp; Load in Playground</button>
+      </div>
+
+      <div style="overflow-x:auto; margin-top:14px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Label</th>
+              <th>Masked Prefix</th>
+              <th>Requests</th>
+              <th>Limit/min</th>
+              <th>Last Used</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="keysTableBody">
+            <tr><td colspan="7" class="muted">Sign in to view keys.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;" data-ar="تجربة الـ API مباشرة (Live Playground)" data-en="Live API Playground">تجربة الـ API مباشرة (Live Playground)</h2>
+      <div class="grid-2">
+        <div>
+          <label class="muted">Endpoint</label>
+          <select id="pgEndpoint">
+            <option value="/api/v1/chat/completions">POST /api/v1/chat/completions</option>
+            <option value="/api/v1/analyze/text">POST /api/v1/analyze/text</option>
+            <option value="/api/v1/analyze/link">POST /api/v1/analyze/link</option>
+            <option value="/api/v1/analyze/document">POST /api/v1/analyze/document</option>
+            <option value="/api/v1/images/generations">POST /api/v1/images/generations</option>
+          </select>
+        </div>
+        <div>
+          <label class="muted">X-API-Key</label>
+          <input id="pgApiKey" placeholder="ngm_live_..." />
+        </div>
+      </div>
+      <label class="muted" style="display:block; margin-top:10px;">JSON Request Body</label>
+      <textarea id="pgBody" rows="4">{"model":"negm-1","messages":[{"role":"user","content":"اشرحلي RAG باللهجة المصرية"}],"use_rag":true}</textarea>
+      <button class="primary" style="margin-top:10px;" type="button" onclick="runPlayground()">Execute Request</button>
+      <pre id="pgOutput" style="margin-top:12px;">Response JSON...</pre>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;" data-ar="سجل الطلبات الأخيرة (Request Logs)" data-en="Recent Request Logs">سجل الطلبات الأخيرة (Request Logs)</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Timestamp</th><th>Endpoint</th><th>Model</th><th>Status</th><th>Tokens</th><th>Latency</th></tr>
+          </thead>
+          <tbody id="devLogsBody">
+            <tr><td colspan="6" class="muted">No telemetry yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    let devChartRoot = null;
+
+    function CustomDevTooltip({ active, payload, label }) {
+      if (!active || !payload || !payload.length) return null;
+      const row = payload[0].payload;
+      return React.createElement(
+        'div',
+        {
+          style: {
+            backgroundColor: '#0A1324',
+            border: '1px solid #F5B335',
+            borderRadius: '12px',
+            padding: '12px 14px',
+            color: '#F8FAFC',
+            boxShadow: '0 10px 28px rgba(0, 0, 0, 0.55)',
+            minWidth: '245px',
+            fontSize: '12px',
+            lineHeight: 1.55
+          }
+        },
+        React.createElement('div', { style: { fontWeight: 700, color: '#F5B335', fontSize: '13px', marginBottom: '4px' } }, label),
+        React.createElement('div', { style: { color: '#94A3B8', fontFamily: 'monospace', marginBottom: '8px' } }, `Timestamp: ${row.timestamp}`),
+        React.createElement('div', { style: { display: 'flex', justifyContent: 'space-between' } },
+          React.createElement('span', { style: { color: '#00D4FF' } }, 'Requests Count:'),
+          React.createElement('strong', null, `${row.requests}`)
+        ),
+        React.createElement('div', { style: { display: 'flex', justifyContent: 'space-between' } },
+          React.createElement('span', { style: { color: '#F5B335' } }, 'Rate Limit / min:'),
+          React.createElement('strong', null, `${row.rateLimit}`)
+        ),
+        React.createElement('hr', { style: { border: 0, borderTop: '1px solid #233352', margin: '8px 0' } }),
+        React.createElement('div', { style: { display: 'flex', justifyContent: 'space-between' } },
+          React.createElement('span', null, 'Quota Utilization:'),
+          React.createElement('strong', { style: { color: '#10B981' } }, `${row.quotaPct}% of limit`)
+        ),
+        React.createElement('div', { style: { display: 'flex', justifyContent: 'space-between' } },
+          React.createElement('span', null, 'Traffic Share:'),
+          React.createElement('strong', { style: { color: '#00D4FF' } }, `${row.sharePct}% of total`)
+        )
+      );
+    }
+
+    function renderDevAnalyticsChart(keys) {
+      const el = document.getElementById('recharts-dev-analytics');
+      if (!el || !window.Recharts) return;
+      const rows = (keys && keys.length) ? keys : [{ label: 'Demo Key', requests_count: 0, rate_limit_per_min: 20, created_at: new Date().toISOString() }];
+      const totalReqs = Math.max(1, rows.reduce((a, b) => a + (b.requests_count || 0), 0));
+      const fallbackTs = new Date().toISOString().replace('T', ' ').slice(0, 19);
+      const data = rows.map(k => {
+        const reqs = k.requests_count || 0;
+        const limit = Math.max(1, k.rate_limit_per_min || 20);
+        return {
+          name: k.label,
+          requests: reqs,
+          rateLimit: limit,
+          quotaPct: ((reqs / limit) * 100).toFixed(1),
+          sharePct: ((reqs / totalReqs) * 100).toFixed(1),
+          timestamp: k.last_used_at || k.created_at || fallbackTs
+        };
+      });
+      const { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } = window.Recharts;
+      const chart = React.createElement(
+        ResponsiveContainer,
+        { width: '100%', height: 300 },
+        React.createElement(
+          BarChart,
+          { data, margin: { top: 14, right: 20, left: 4, bottom: 8 } },
+          React.createElement(CartesianGrid, { strokeDasharray: '3 3', stroke: '#233352' }),
+          React.createElement(XAxis, { dataKey: 'name', stroke: '#94A3B8' }),
+          React.createElement(YAxis, { stroke: '#94A3B8' }),
+          React.createElement(Tooltip, { content: React.createElement(CustomDevTooltip) }),
+          React.createElement(Legend, null),
+          React.createElement(Bar, { dataKey: 'requests', name: 'Requests Count', fill: '#00D4FF', radius: [6, 6, 0, 0] }),
+          React.createElement(Bar, { dataKey: 'rateLimit', name: 'Rate Limit / min', fill: '#F5B335', radius: [6, 6, 0, 0] })
+        )
+      );
+      if (!devChartRoot) devChartRoot = ReactDOM.createRoot(el);
+      devChartRoot.render(chart);
+    }
+
+    async function devRegister() {
+      try {
+        const res = await NegmApp.apiFetch('/api/v1/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: document.getElementById('devEmail').value,
+            password: document.getElementById('devPassword').value,
+            full_name: document.getElementById('devFullName').value || 'NEGM Developer'
+          })
+        });
+        NegmApp.setJwt(res.access_token);
+        await loadDeveloperState();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function devLogin() {
+      try {
+        const res = await NegmApp.apiFetch('/api/v1/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: document.getElementById('devEmail').value,
+            password: document.getElementById('devPassword').value
+          })
+        });
+        NegmApp.setJwt(res.access_token);
+        await loadDeveloperState();
+      } catch (e) { alert(e.message); }
+    }
+
+    function devLogout() {
+      NegmApp.setJwt('');
+      document.getElementById('authStatus').textContent = 'Signed out';
+      renderDevAnalyticsChart([]);
+    }
+
+    async function createDevKey() {
+      try {
+        const res = await NegmApp.apiFetch('/api/v1/developer/keys', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            label: document.getElementById('newKeyLabel').value,
+            rate_limit_per_min: parseInt(document.getElementById('newKeyRpm').value, 10) || 60
+          })
+        });
+        document.getElementById('oneTimeRawKey').textContent = res.api_key;
+        document.getElementById('oneTimeKeyBanner').classList.remove('hidden');
+        document.getElementById('pgApiKey').value = res.api_key;
+        await loadDeveloperState();
+      } catch (e) { alert(e.message); }
+    }
+
+    function copyOneTimeKey() {
+      const k = document.getElementById('oneTimeRawKey').textContent;
+      navigator.clipboard?.writeText(k);
+      document.getElementById('pgApiKey').value = k;
+    }
+
+    async function revokeDevKey(id) {
+      await NegmApp.apiFetch(`/api/v1/developer/keys/${id}/revoke`, { method: 'POST' });
+      await loadDeveloperState();
+    }
+
+    async function rotateDevKey(id) {
+      const res = await NegmApp.apiFetch(`/api/v1/developer/keys/${id}/rotate`, { method: 'POST' });
+      document.getElementById('oneTimeRawKey').textContent = res.api_key;
+      document.getElementById('oneTimeKeyBanner').classList.remove('hidden');
+      document.getElementById('pgApiKey').value = res.api_key;
+      await loadDeveloperState();
+    }
+
+    async function loadDeveloperState() {
+      if (!NegmApp.getJwt()) {
+        renderDevAnalyticsChart([]);
+        return;
+      }
+      try {
+        const me = await NegmApp.apiFetch('/api/v1/auth/me');
+        document.getElementById('authStatus').textContent = `Signed in as ${me.email} (${me.role})`;
+        const usage = await NegmApp.apiFetch('/api/v1/usage');
+        const acc = usage.account || {};
+        document.getElementById('accountSummary').innerHTML = `
+          <div>Plan: <span class="badge">${acc.plan_name || acc.active_plan_code}</span> · Limit: <strong>${acc.requests_per_min} req/min</strong></div>
+          <div class="muted" style="margin-top:6px;">Monthly Requests: <strong>${acc.monthly_requests_used}</strong> / ${acc.monthly_request_quota} · Tokens: <strong>${acc.monthly_tokens_used}</strong></div>
+        `;
+        const keys = usage.keys || [];
+        renderDevAnalyticsChart(keys);
+        document.getElementById('keysTableBody').innerHTML = keys.map(k => `
+          <tr>
+            <td><strong>${k.label}</strong></td>
+            <td><code>${k.key_prefix}</code></td>
+            <td>${k.requests_count}</td>
+            <td>${k.rate_limit_per_min}/min</td>
+            <td class="muted">${k.last_used_at || k.created_at}</td>
+            <td><span class="badge ${k.is_active ? 'emerald' : 'red'}">${k.is_active ? 'ACTIVE' : 'REVOKED'}</span></td>
+            <td>
+              <button type="button" onclick="rotateDevKey(${k.id})">Rotate</button>
+              <button type="button" class="danger" onclick="revokeDevKey(${k.id})">Revoke</button>
+            </td>
+          </tr>
+        `).join('') || '<tr><td colspan="7" class="muted">No keys created yet.</td></tr>';
+
+        document.getElementById('devLogsBody').innerHTML = (usage.recent_requests || []).map(r => `
+          <tr>
+            <td class="muted">${r.created_at}</td>
+            <td><code>${r.endpoint}</code></td>
+            <td>${r.model_id || '-'}</td>
+            <td><span class="badge ${r.status_code < 400 ? 'emerald' : 'red'}">${r.status_code}</span></td>
+            <td>${r.total_tokens}</td>
+            <td>${r.latency_ms}ms</td>
+          </tr>
+        `).join('') || '<tr><td colspan="6" class="muted">No requests logged yet.</td></tr>';
+      } catch (e) {
+        document.getElementById('authStatus').textContent = e.message;
+      }
+    }
+
+    async function runPlayground() {
+      const endpoint = document.getElementById('pgEndpoint').value;
+      const apiKey = document.getElementById('pgApiKey').value.trim();
+      const rawBody = document.getElementById('pgBody').value;
+      try {
+        const res = await NegmApp.apiFetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-API-Key': apiKey },
+          body: rawBody
+        });
+        document.getElementById('pgOutput').textContent = JSON.stringify(res, null, 2);
+        await loadDeveloperState();
+      } catch (e) {
+        document.getElementById('pgOutput').textContent = `Error: ${e.message}`;
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', loadDeveloperState);
+  </script>
+</body>
+</html>

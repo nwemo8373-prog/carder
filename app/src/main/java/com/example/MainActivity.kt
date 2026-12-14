@@ -75,6 +75,7 @@ import com.example.ui.screens.ImageLabScreen
 import com.example.ui.screens.KnowledgeHubScreen
 import com.example.ui.theme.NegmAiTheme
 import com.example.ui.theme.NegmEmerald
+import com.example.ui.theme.NegmGold
 
 private data class NavDestination(
     val labelRes: Int,
@@ -137,25 +138,25 @@ fun NegmPlatformApp(viewModel: NegmViewModel) {
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Image(
-                                    painter = painterResource(id = R.drawable.negm_icon_fg_1797202887843),
+                                    painter = painterResource(id = R.drawable.negm_brand_emblem),
                                     contentDescription = stringResource(R.string.cd_negm_logo),
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(9.dp))
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         text = "NEGM",
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.onBackground
                                     )
                                     Text(
                                         text = " AI",
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onBackground
+                                        color = NegmGold
                                     )
                                 }
                                 if (isServerRunning) {

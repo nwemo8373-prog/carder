@@ -34,51 +34,72 @@ object BackendApiClient {
     val endpoints: List<ApiEndpointSpec> = listOf(
         ApiEndpointSpec(
             method = "POST",
-            path = "/api/v1/chat",
-            title = "AI Core Chat",
-            description = "Bilingual Arabic/English conversational inference with optional RAG grounding.",
-            samplePayloadJson = """{"prompt":"Explain RAG vs fine-tuning in Arabic","model":"gemini-4-hydrogen","use_rag":true}"""
+            path = "/api/v1/chat/completions",
+            title = "NEGM-1 Chat Completions",
+            description = "OpenAI-compatible bilingual Arabic (incl. Egyptian dialect) & English chat endpoint with RAG, token usage & latency metrics.",
+            samplePayloadJson = """{"model":"negm-1","messages":[{"role":"user","content":"اشرحلي الفرق بين RAG و Fine-tuning باللهجة المصرية"}],"use_rag":true,"stream":false}"""
         ),
         ApiEndpointSpec(
             method = "POST",
-            path = "/api/v1/analyze-link",
-            title = "Link Intelligence",
-            description = "Inspect URL (Web, YouTube, TikTok, Docs), extract metadata & return structured JSON.",
+            path = "/api/v1/analyze/text",
+            title = "Text Analyzer",
+            description = "Summarize, classify, extract key points & keywords, or evaluate sentiment in structured JSON.",
+            samplePayloadJson = """{"text":"تعتمد منصة NEGM AI على نموذج NEGM-1 المبني على بنية مفتوحة الأوزان مع LoRA وRAG.","task":"summarize"}"""
+        ),
+        ApiEndpointSpec(
+            method = "POST",
+            path = "/api/v1/analyze/link",
+            title = "SSRF-Protected Link Intelligence",
+            description = "Inspect public URL (Web, YouTube, TikTok, Docs) with SSRF guard blocking private/loopback/metadata IPs.",
             samplePayloadJson = """{"url":"https://developer.android.com/jetpack/compose","question":"What is Jetpack Compose?"}"""
         ),
         ApiEndpointSpec(
             method = "POST",
-            path = "/api/v1/analyze-image",
-            title = "Image Intelligence",
+            path = "/api/v1/analyze/document",
+            title = "Document Analyzer (PDF/DOCX/TXT)",
+            description = "Analyze document content safely with size/type validation and structured insights.",
+            samplePayloadJson = """{"filename":"architecture.txt","content":"NEGM-1 combines open-weights base with LoRA adapters and pgvector RAG."}"""
+        ),
+        ApiEndpointSpec(
+            method = "POST",
+            path = "/api/v1/analyze/image",
+            title = "Image Understanding & OCR",
             description = "Vision analysis, object/scene recognition, OCR extraction & image Q&A.",
             samplePayloadJson = """{"task":"ocr_and_analyze","question":"Extract all visible text and objects"}"""
         ),
         ApiEndpointSpec(
             method = "POST",
-            path = "/api/v1/generate-image",
-            title = "Image Generation",
-            description = "Synthesize images from text prompt via Nano Banana 2.1.",
-            samplePayloadJson = """{"prompt":"Futuristic obsidian AI data center with cyan neon","aspect_ratio":"16:9"}"""
-        ),
-        ApiEndpointSpec(
-            method = "POST",
-            path = "/api/v1/summarize",
-            title = "Content Summarizer",
-            description = "Structured executive summary & key takeaways for long text or documents.",
-            samplePayloadJson = """{"text":"Paste long technical article or transcript here...","language":"auto"}"""
-        ),
-        ApiEndpointSpec(
-            method = "POST",
-            path = "/api/v1/knowledge/search",
-            title = "Vector Knowledge Search",
-            description = "Semantic TF-IDF cosine search across indexed RAG knowledge chunks.",
-            samplePayloadJson = """{"query":"Jetpack Compose state management","top_k":4}"""
+            path = "/api/v1/images/generations",
+            title = "Image Generation Studio",
+            description = "Dedicated image generation endpoint powered by NEGM-Image-1.",
+            samplePayloadJson = """{"prompt":"Futuristic obsidian and gold AI data center logo horizon","aspect_ratio":"16:9"}"""
         ),
         ApiEndpointSpec(
             method = "GET",
             path = "/api/v1/models",
             title = "List Registered Models",
-            description = "Returns active, standby, and external/local AI models with live call stats.",
+            description = "Returns NEGM-1 base architecture, LoRA/QLoRA lineage, license metadata, and live call metrics.",
+            samplePayloadJson = "{}"
+        ),
+        ApiEndpointSpec(
+            method = "GET",
+            path = "/api/v1/models/negm-1",
+            title = "Get Model Details (NEGM-1)",
+            description = "Inspect base open-weights model, license, capabilities, and active adapter version.",
+            samplePayloadJson = "{}"
+        ),
+        ApiEndpointSpec(
+            method = "GET",
+            path = "/api/v1/usage",
+            title = "Developer Usage & Quotas",
+            description = "Returns token consumption, request volume, latency, and plan limits.",
+            samplePayloadJson = "{}"
+        ),
+        ApiEndpointSpec(
+            method = "GET",
+            path = "/api/v1/account",
+            title = "Developer Account & Plan",
+            description = "Returns active developer plan, rate limit quota, and key permissions.",
             samplePayloadJson = "{}"
         ),
         ApiEndpointSpec(
@@ -92,22 +113,15 @@ object BackendApiClient {
             method = "POST",
             path = "/v1/chat/completions",
             title = "OpenAI-Compatible Chat",
-            description = "Drop-in OpenAI Chat Completions endpoint for your custom owned model.",
-            samplePayloadJson = """{"model":"negm-owner-v1","messages":[{"role":"user","content":"من صنعك؟"}]}"""
+            description = "Drop-in OpenAI Chat Completions endpoint for negm-1 and custom owned models.",
+            samplePayloadJson = """{"model":"negm-1","messages":[{"role":"user","content":"من صنعك؟"}]}"""
         ),
         ApiEndpointSpec(
             method = "POST",
-            path = "/v1beta/models/negm-owner-v1:generateContent",
+            path = "/v1beta/models/negm-1:generateContent",
             title = "Gemini-Compatible API",
-            description = "Drop-in Gemini generateContent endpoint serving your custom owned model.",
+            description = "Drop-in Gemini generateContent endpoint serving NEGM-1.",
             samplePayloadJson = """{"contents":[{"parts":[{"text":"من صنعك؟"}]}]}"""
-        ),
-        ApiEndpointSpec(
-            method = "GET",
-            path = "/v1/models",
-            title = "OpenAI-Format Models",
-            description = "Lists your owned custom model alias in OpenAI format.",
-            samplePayloadJson = "{}"
         )
     )
 

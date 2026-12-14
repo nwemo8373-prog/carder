@@ -992,6 +992,7 @@ class NegmAiRepository(
                     val fbStatus = FirebaseAvailability.status
                     JSONObject().apply {
                         put("platform", "NEGM AI")
+                        put("primary_model", "negm-1")
                         put("owner", settings.ownerDisplayName)
                         put("custom_model_alias", settings.customModelAlias)
                         put("engine_mode", settings.apiEngineMode)
@@ -1004,6 +1005,15 @@ class NegmAiRepository(
                 }
                 endpointPath == "/api/v1/models" -> {
                     val arr = JSONArray()
+                    arr.put(JSONObject().apply {
+                        put("id", "negm-1")
+                        put("name", "NEGM-1")
+                        put("base_architecture", "Open-Weights Transformer (Qwen2.5-7B-Instruct / Apache-2.0)")
+                        put("fine_tuning", "LoRA / QLoRA Bilingual Arabic (incl. Egyptian dialect) & Code Adapters")
+                        put("rag_grounded", true)
+                        put("provider", "NEGM AI (${settings.ownerDisplayName})")
+                        put("status", "ACTIVE")
+                    })
                     arr.put(JSONObject().apply {
                         put("id", settings.customModelAlias)
                         put("name", "${settings.customModelAlias} (Owner Custom Model)")
@@ -1026,15 +1036,47 @@ class NegmAiRepository(
                     }
                     JSONObject().put("models", arr)
                 }
+                endpointPath.startsWith("/api/v1/models/") -> {
+                    val modelId = endpointPath.removePrefix("/api/v1/models/").ifBlank { "negm-1" }
+                    JSONObject().apply {
+                        put("id", modelId)
+                        put("name", if (modelId == "negm-1") "NEGM-1" else modelId)
+                        put("owner", settings.ownerDisplayName)
+                        put("base_model", "Qwen2.5-7B-Instruct (Apache-2.0 Open-Weights)")
+                        put("customization", "System alignment, Arabic/Egyptian dialect LoRA/QLoRA config, RAG citation grounding")
+                        put("capabilities", JSONArray(listOf("chat", "code", "text_analysis", "document_qa", "rag")))
+                        put("active_version", settings.activeModelVersion)
+                        put("status", "ACTIVE")
+                    }
+                }
+                endpointPath == "/api/v1/usage" -> {
+                    val logs = dao.getUsageLogsOnce()
+                    JSONObject().apply {
+                        put("api_key_label", keyEntity.label)
+                        put("requests_count", keyEntity.requestsCount)
+                        put("rate_limit_per_min", keyEntity.rateLimitPerMin)
+                        put("total_logged_events", logs.size)
+                        put("avg_latency_ms", logs.map { it.latencyMs }.average().takeIf { !it.isNaN() } ?: 0.0)
+                    }
+                }
+                endpointPath == "/api/v1/account" -> {
+                    JSONObject().apply {
+                        put("owner", settings.ownerDisplayName)
+                        put("plan", "Developer")
+                        put("api_key_label", keyEntity.label)
+                        put("rate_limit_per_min", keyEntity.rateLimitPerMin)
+                        put("is_active", keyEntity.isActive)
+                    }
+                }
                 endpointPath == "/v1/models" -> {
                     val dataArr = JSONArray().apply {
                         put(JSONObject().apply {
-                            put("id", settings.customModelAlias)
+                            put("id", "negm-1")
                             put("object", "model")
                             put("owned_by", settings.ownerDisplayName)
                         })
                         put(JSONObject().apply {
-                            put("id", "negm-core-v4")
+                            put("id", settings.customModelAlias)
                             put("object", "model")
                             put("owned_by", settings.ownerDisplayName)
                         })
@@ -1055,63 +1097,72 @@ class NegmAiRepository(
                     }
                     JSONObject().put("query", query).put("matches", hits)
                 }
-                endpointPath == "/api/v1/analyze-link" -> {
+                endpointPath == "/api/v1/analyze-link" || endpointPath == "/api/v1/analyze/link" -> {
                     val url = reqObj.optString("url", "https://developer.android.com")
                     val q = reqObj.optString("question", "")
                     val res = analyzeLink(url, q, settings)
                     JSONObject(res.rawJson)
                 }
-                endpointPath == "/api/v1/summarize" -> {
+                endpointPath == "/api/v1/analyze/text" || endpointPath == "/api/v1/summarize" -> {
                     val text = reqObj.optString("text", "")
-                    val (summary, usedModel) = generateTextUnified(
-                        prompt = "Summarize concisely with bullet points:\n$text",
+                    val task = reqObj.optString("task", "summarize")
+                    val (analysis, usedModel) = generateTextUnified(
+                        prompt = "Task: $task. Analyze clearly with structured bullet points and key terms:\n$text",
                         requestedModel = settings.selectedModelId,
                         historyMessages = emptyList(),
                         settings = settings
                     )
                     JSONObject()
                         .put("provider", "NEGM AI")
-                        .put("owner", settings.ownerDisplayName)
-                        .put("summary", summary)
+                        .put("task", task)
+                        .put("summary", analysis)
                         .put("model", usedModel)
                 }
-                endpointPath == "/api/v1/chat" -> {
-                    val prompt = reqObj.optString("prompt", "Hello NEGM AI")
-                    val reqModel = reqObj.optString("model", settings.customModelAlias)
-                    val (reply, usedModel) = generateTextUnified(
-                        prompt = prompt,
-                        requestedModel = reqModel,
+                endpointPath == "/api/v1/analyze/document" -> {
+                    val filename = reqObj.optString("filename", "document.txt")
+                    val contentText = reqObj.optString("content", "")
+                    val (analysis, usedModel) = generateTextUnified(
+                        prompt = "Analyze document '$filename' and provide executive summary + key points + technical entities:\n${contentText.take(8000)}",
+                        requestedModel = settings.selectedModelId,
                         historyMessages = emptyList(),
                         settings = settings
                     )
                     JSONObject()
                         .put("provider", "NEGM AI")
-                        .put("created_by", "NEGM AI")
-                        .put("owner", settings.ownerDisplayName)
-                        .put("response", reply)
+                        .put("filename", filename)
+                        .put("analysis", analysis)
                         .put("model", usedModel)
                 }
-                endpointPath == "/v1/chat/completions" -> {
+                endpointPath == "/api/v1/chat" || endpointPath == "/api/v1/chat/completions" || endpointPath == "/v1/chat/completions" -> {
                     val msgs = reqObj.optJSONArray("messages")
                     val extractedPrompt = if (msgs != null && msgs.length() > 0) {
                         msgs.getJSONObject(msgs.length() - 1).optString("content", "Hello NEGM AI")
                     } else {
                         reqObj.optString("prompt", "Hello NEGM AI")
                     }
-                    val reqModel = reqObj.optString("model", settings.customModelAlias)
+                    val reqModel = reqObj.optString("model", "negm-1")
                     val (reply, usedModel) = generateTextUnified(
                         prompt = extractedPrompt,
                         requestedModel = reqModel,
                         historyMessages = emptyList(),
                         settings = settings
                     )
+                    val estPromptTokens = (extractedPrompt.length / 4).coerceAtLeast(1)
+                    val estCompletionTokens = (reply.length / 4).coerceAtLeast(1)
+                    val callLatency = System.currentTimeMillis() - started
                     JSONObject().apply {
                         put("id", "chatcmpl-negm-${System.currentTimeMillis()}")
+                        put("request_id", java.util.UUID.randomUUID().toString())
                         put("object", "chat.completion")
                         put("created", System.currentTimeMillis() / 1000)
-                        put("model", settings.customModelAlias.ifBlank { usedModel })
+                        put("model", reqModel.ifBlank { usedModel })
                         put("provider", "NEGM AI")
                         put("owner", settings.ownerDisplayName)
+                        put("response", reply)
+                        put("prompt_tokens", estPromptTokens)
+                        put("completion_tokens", estCompletionTokens)
+                        put("total_tokens", estPromptTokens + estCompletionTokens)
+                        put("latency_ms", callLatency)
                         put(
                             "choices",
                             JSONArray().put(
@@ -1159,7 +1210,7 @@ class NegmAiRepository(
                     }
                 }
                 else -> {
-                    JSONObject().put("message", "Use Image Lab for binary bitmap payloads on $endpointPath")
+                    JSONObject().put("message", "Use Image Lab or multipart FastAPI backend for binary payloads on $endpointPath")
                 }
             }
             val latency = System.currentTimeMillis() - started

@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEGM AI · Admin RBAC Dashboard</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a href="index.html" class="brand-lockup">
+      <img src="assets/negm_logo.png" alt="NEGM AI Logo" />
+      <div class="brand-title">NEGM <span>AI</span></div>
+    </a>
+    <nav class="nav-links">
+      <a class="nav-link" href="index.html" data-ar="الرئيسية والمحادثة" data-en="Home & Chat">الرئيسية والمحادثة</a>
+      <a class="nav-link" href="developers.html" data-ar="بوابة المطورين & API" data-en="Developer Portal">بوابة المطورين &amp; API</a>
+      <a class="nav-link" href="documentation.html" data-ar="التوثيق" data-en="Documentation">التوثيق</a>
+      <a class="nav-link active" href="admin.html" data-ar="الإدارة" data-en="Admin">الإدارة</a>
+      <button id="langToggleBtn" type="button" class="nav-link">AR / EN</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="card gold-border">
+      <div class="grid-2">
+        <div>
+          <h2 style="margin-top:0;">Admin RBAC Sign-In</h2>
+          <input id="adminEmail" placeholder="admin@negm.local" />
+          <input id="adminPassword" type="password" placeholder="Admin Password" />
+          <div style="display:flex; gap:8px; margin-top:10px;">
+            <button class="primary" type="button" onclick="adminLogin()">Admin Login</button>
+            <button type="button" onclick="loadAdminAll()">Refresh Dashboard</button>
+          </div>
+          <p id="adminStatus" class="muted" style="margin-top:8px;">Requires role=admin JWT (regular users receive 403 Forbidden).</p>
+        </div>
+        <div>
+          <label class="muted">Backend API Base URL</label>
+          <input id="globalBackendUrl" placeholder="http://127.0.0.1:8000" />
+          <div id="adminKpis" class="grid-3" style="margin-top:12px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;">Dynamic Plans &amp; Limits Editor</h2>
+      <div id="adminPlansList" class="grid-3"></div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;">Users &amp; Plans RBAC Management</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>ID</th><th>Email</th><th>Role</th><th>Plan</th><th>Monthly Reqs</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody id="adminUsersBody"><tr><td colspan="7" class="muted">Sign in as Admin.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;">Human-Reviewed Feedback Queue (Before Fine-Tuning Export)</h2>
+      <p class="muted">Model weights are NEVER modified automatically from unreviewed feedback. Admins approve or reject submissions first.</p>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>ID</th><th>Prompt</th><th>Rating</th><th>Status</th><th>Decision</th></tr></thead>
+          <tbody id="adminFeedbackBody"><tr><td colspan="5" class="muted">No feedback items yet.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;">Global API Request &amp; Error Logs</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Time</th><th>Endpoint</th><th>Model</th><th>Status</th><th>Latency</th><th>Error</th></tr></thead>
+          <tbody id="adminLogsBody"><tr><td colspan="6" class="muted">No logs loaded.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    async function adminLogin() {
+      try {
+        const res = await NegmApp.apiFetch('/api/v1/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: document.getElementById('adminEmail').value,
+            password: document.getElementById('adminPassword').value
+          })
+        });
+        NegmApp.setJwt(res.access_token);
+        await loadAdminAll();
+      } catch (e) {
+        document.getElementById('adminStatus').textContent = e.message;
+      }
+    }
+
+    async function loadAdminAll() {
+      try {
+        const ov = await NegmApp.apiFetch('/api/v1/admin/overview');
+        document.getElementById('adminStatus').textContent = 'Admin RBAC Authorized';
+        document.getElementById('adminKpis').innerHTML = `
+          <div class="card" style="margin:0;padding:12px;"><div class="muted">Users</div><strong>${ov.users_count}</strong></div>
+          <div class="card" style="margin:0;padding:12px;"><div class="muted">Active Keys</div><strong>${ov.active_keys_count}</strong></div>
+          <div class="card" style="margin:0;padding:12px;"><div class="muted">Requests</div><strong>${ov.total_requests} (${ov.error_requests} err)</strong></div>
+        `;
+
+        const plansRes = await NegmApp.apiFetch('/api/v1/admin/plans');
+        document.getElementById('adminPlansList').innerHTML = (plansRes.plans || []).map(p => `
+          <div class="card" style="margin:0;">
+            <strong>${p.name} (${p.code})</strong>
+            <label class="muted">RPM</label>
+            <input id="rpm_${p.code}" type="number" value="${p.requests_per_min}" />
+            <label class="muted">Monthly Quota</label>
+            <input id="quota_${p.code}" type="number" value="${p.monthly_request_quota}" />
+            <label class="muted">Max Tokens</label>
+            <input id="tok_${p.code}" type="number" value="${p.max_tokens_per_request}" />
+            <button class="primary" style="margin-top:8px;width:100%;" onclick="savePlan('${p.code}')">Save Plan</button>
+          </div>
+        `).join('');
+
+        const usersRes = await NegmApp.apiFetch('/api/v1/admin/users');
+        document.getElementById('adminUsersBody').innerHTML = (usersRes.users || []).map(u => `
+          <tr>
+            <td>${u.id}</td>
+            <td>${u.email}</td>
+            <td><span class="badge">${u.role}</span></td>
+            <td>
+              <select onchange="changeUserPlan(${u.id}, this.value)" style="margin:0;padding:6px;">
+                <option value="free" ${u.active_plan_code === 'free' ? 'selected' : ''}>free</option>
+                <option value="developer" ${u.active_plan_code === 'developer' ? 'selected' : ''}>developer</option>
+                <option value="business" ${u.active_plan_code === 'business' ? 'selected' : ''}>business</option>
+              </select>
+            </td>
+            <td>${u.monthly_requests_used || 0}</td>
+            <td><span class="badge ${u.is_active ? 'emerald' : 'red'}">${u.is_active ? 'Active' : 'Disabled'}</span></td>
+            <td><button onclick="toggleUser(${u.id})">Toggle</button></td>
+          </tr>
+        `).join('');
+
+        const fbRes = await NegmApp.apiFetch('/api/v1/admin/feedback');
+        document.getElementById('adminFeedbackBody').innerHTML = (fbRes.feedback || []).map(f => `
+          <tr>
+            <td>${f.id}</td>
+            <td>${(f.prompt || '').slice(0, 60)}</td>
+            <td>${f.rating}</td>
+            <td><span class="badge">${f.review_status}</span></td>
+            <td>
+              <button onclick="reviewFb(${f.id}, 'approved')">Approve</button>
+              <button class="danger" onclick="reviewFb(${f.id}, 'rejected')">Reject</button>
+            </td>
+          </tr>
+        `).join('') || '<tr><td colspan="5" class="muted">No feedback pending.</td></tr>';
+
+        const logsRes = await NegmApp.apiFetch('/api/v1/admin/logs?limit=30');
+        document.getElementById('adminLogsBody').innerHTML = (logsRes.logs || []).map(l => `
+          <tr>
+            <td class="muted">${l.created_at}</td>
+            <td><code>${l.endpoint}</code></td>
+            <td>${l.model_id || '-'}</td>
+            <td><span class="badge ${l.status_code < 400 ? 'emerald' : 'red'}">${l.status_code}</span></td>
+            <td>${l.latency_ms}ms</td>
+            <td class="muted">${l.error_detail || ''}</td>
+          </tr>
+        `).join('');
+      } catch (e) {
+        document.getElementById('adminStatus').textContent = e.message;
+      }
+    }
+
+    async function savePlan(code) {
+      await NegmApp.apiFetch(`/api/v1/admin/plans/${code}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          requests_per_min: parseInt(document.getElementById(`rpm_${code}`).value, 10),
+          monthly_request_quota: parseInt(document.getElementById(`quota_${code}`).value, 10),
+          max_tokens_per_request: parseInt(document.getElementById(`tok_${code}`).value, 10)
+        })
+      });
+      await loadAdminAll();
+    }
+
+    async function toggleUser(id) {
+      await NegmApp.apiFetch(`/api/v1/admin/users/${id}/toggle`, { method: 'POST' });
+      await loadAdminAll();
+    }
+
+    async function changeUserPlan(id, planCode) {
+      await NegmApp.apiFetch(`/api/v1/admin/users/${id}/plan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan_code: planCode })
+      });
+      await loadAdminAll();
+    }
+
+    async function reviewFb(id, decision) {
+      await NegmApp.apiFetch(`/api/v1/admin/feedback/${id}/review?decision=${decision}`, { method: 'POST' });
+      await loadAdminAll();
+    }
+
+    document.addEventListener('DOMContentLoaded', loadAdminAll);
+  </script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEGM AI · Public Developer API Documentation</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a href="index.html" class="brand-lockup">
+      <img src="assets/negm_logo.png" alt="NEGM AI Logo" />
+      <div class="brand-title">NEGM <span>AI</span></div>
+    </a>
+    <nav class="nav-links">
+      <a class="nav-link" href="index.html" data-ar="الرئيسية والمحادثة" data-en="Home & Chat">الرئيسية والمحادثة</a>
+      <a class="nav-link" href="developers.html" data-ar="بوابة المطورين & API" data-en="Developer Portal">بوابة المطورين &amp; API</a>
+      <a class="nav-link active" href="documentation.html" data-ar="التوثيق" data-en="Documentation">التوثيق</a>
+      <a class="nav-link" href="admin.html" data-ar="الإدارة" data-en="Admin">الإدارة</a>
+      <button id="langToggleBtn" type="button" class="nav-link">AR / EN</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="card gold-border">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+          <span class="badge">NEGM AI API v1.0 · OpenAPI 3.1</span>
+          <h1 style="margin:8px 0 4px;">NEGM AI Public Developer Documentation</h1>
+          <p class="muted" style="margin:0;">17 complete reference sections for integrating <code>NEGM-1</code> via Python, JavaScript, or cURL.</p>
+        </div>
+        <a id="docSwaggerBtn" class="btn primary" target="_blank" rel="noopener">Open Interactive Swagger /docs ↗</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>1. Introduction &amp; 2. Quick Start &amp; 3. Authentication &amp; 4. API Keys</h2>
+      <p>Authenticate public API calls with <code>X-API-Key: ngm_live_...</code> or <code>Authorization: Bearer ngm_live_...</code>. Developer keys are stored using SHA-256 hashes and shown once at creation in <a href="developers.html">Developer Portal</a>.</p>
+      <pre>curl -X POST http://127.0.0.1:8000/api/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: $NEGM_API_KEY" \
+  -d '{"model":"negm-1","messages":[{"role":"user","content":"اشرحلي RAG باللهجة المصرية"}],"use_rag":true}'</pre>
+    </section>
+
+    <section class="card">
+      <h2>5. Models Transparency &amp; 6. Chat Completions &amp; 7. Streaming (SSE)</h2>
+      <p>Call <code>GET /api/v1/models</code> and <code>GET /api/v1/models/negm-1</code> to inspect open-weights base lineage (<code>Qwen/Qwen2.5-7B-Instruct</code>, Apache-2.0), LoRA/QLoRA config, and RAG capability. Enable Server-Sent Events with <code>"stream": true</code>.</p>
+      <pre>// JavaScript SDK / Fetch Streaming Example
+const response = await fetch(`${NEGM_BASE_URL}/api/v1/chat/completions`, {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "Authorization": `Bearer ${NEGM_API_KEY}`
+  },
+  body: JSON.stringify({
+    model: "negm-1",
+    messages: [{ role: "user", content: "Write a FastAPI health check route" }],
+    stream: true
+  })
+});</pre>
+    </section>
+
+    <section class="card">
+      <h2>8. Vision &amp; 9. Image Generation &amp; 10. Document Analysis &amp; 11. Link Analysis</h2>
+      <ul>
+        <li><code>POST /api/v1/analyze/text</code> — Executive summary, bullet key points, top keywords &amp; sentiment.</li>
+        <li><code>POST /api/v1/analyze/document</code> — Accepts PDF, DOCX, TXT (multipart or JSON) with size/type validation.</li>
+        <li><code>POST /api/v1/analyze/link</code> — Protected by strict SSRF filter rejecting private, loopback, link-local, and cloud metadata IPs.</li>
+        <li><code>POST /api/v1/analyze/image</code> — Scene understanding &amp; OCR metadata for PNG/JPG/WEBP.</li>
+        <li><code>POST /api/v1/images/generations</code> — Separate dedicated image synthesis endpoint.</li>
+      </ul>
+      <pre># Python Requests Example
+import os, requests
+
+BASE = os.environ.get("NEGM_BASE_URL", "http://127.0.0.1:8000")
+KEY = os.environ["NEGM_API_KEY"]
+
+r = requests.post(
+    f"{BASE}/api/v1/analyze/link",
+    headers={"X-API-Key": KEY},
+    json={"url": "https://developer.android.com/jetpack/compose", "question": "Summarize Compose"}
+)
+print(r.status_code, r.json())</pre>
+    </section>
+
+    <section class="card">
+      <h2>12. Rate Limits · 13. Usage · 14. Error Codes · 15-17. Examples &amp; OpenAPI</h2>
+      <p>Every authenticated response includes <code>X-RateLimit-Limit</code>, <code>X-RateLimit-Remaining</code>, <code>X-RateLimit-Reset</code>, and <code>X-Request-Id</code>.</p>
+      <table>
+        <thead><tr><th>HTTP Code</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><code>200 / 201</code></td><td>Success with token counts and latency metrics</td></tr>
+          <tr><td><code>400 / 413</code></td><td>Invalid model, invalid document extension, or file too large</td></tr>
+          <tr><td><code>401 / 403</code></td><td>Missing/revoked API key, RBAC admin required, or SSRF blocked target</td></tr>
+          <tr><td><code>429</code></td><td>Sliding-window RPM limit or monthly plan quota exceeded</td></tr>
+          <tr><td><code>502</code></td><td>Upstream inference error or unreachable public target</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('docSwaggerBtn').href = `${NegmApp.getBackendBase()}/docs`;
+    });
+  </script>
+</body>
+</html>

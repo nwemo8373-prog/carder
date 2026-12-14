@@ -347,8 +347,14 @@ class NegmViewModel(application: Application) : AndroidViewModel(application) {
                             displayName = cursor.getString(idx) ?: displayName
                         }
                     }
-                    val text = cr.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    displayName to text.take(15_000)
+                    val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                    val lower = displayName.lowercase()
+                    val extracted = when {
+                        lower.endsWith(".docx") -> extractDocxText(bytes)
+                        lower.endsWith(".pdf") -> extractPdfTextFallback(bytes)
+                        else -> bytes.toString(Charsets.UTF_8)
+                    }
+                    displayName to extracted.take(15_000)
                 }
                 _attachment.value = (_attachment.value ?: ChatAttachment()).copy(
                     fileName = name,
@@ -358,6 +364,41 @@ class NegmViewModel(application: Application) : AndroidViewModel(application) {
                 _chatError.value = "Failed to read file: ${e.localizedMessage}"
             }
         }
+    }
+
+    private fun extractDocxText(bytes: ByteArray): String {
+        val sb = StringBuilder()
+        runCatching {
+            java.util.zip.ZipInputStream(bytes.inputStream()).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    if (entry.name == "word/document.xml") {
+                        val xml = zis.readBytes().toString(Charsets.UTF_8)
+                        val cleaned = xml
+                            .replace(Regex("</w:p>"), "\n")
+                            .replace(Regex("<[^>]+>"), " ")
+                            .replace(Regex("[ \\t]+"), " ")
+                            .trim()
+                        sb.append(cleaned)
+                        break
+                    }
+                    entry = zis.nextEntry
+                }
+            }
+        }
+        return sb.toString().ifBlank { "Unable to extract readable text from DOCX archive." }
+    }
+
+    private fun extractPdfTextFallback(bytes: ByteArray): String {
+        val raw = bytes.toString(Charsets.ISO_8859_1)
+        val parenMatches = Regex("\\(([^()]{2,200})\\)\\s*Tj").findAll(raw)
+            .map { it.groupValues[1] }
+            .joinToString(" ")
+        if (parenMatches.isNotBlank()) return parenMatches
+        val printable = raw.replace(Regex("[^\\x20-\\x7E\\n\\r\\t\\u0600-\\u06FF]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return printable.ifBlank { "PDF appears image-based or compressed; connect FastAPI Document Analyzer for full PDF parsing." }
     }
 
     fun attachChatImage(uri: Uri) {
